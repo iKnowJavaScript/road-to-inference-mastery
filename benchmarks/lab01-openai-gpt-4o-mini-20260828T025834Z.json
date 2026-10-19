@@ -1,0 +1,33 @@
+{
+  "lab": "01-latency-truth",
+  "runner": "node",
+  "timestamp_utc": "20260828T025834Z",
+  "endpoint": "https://api.openai.com/v1",
+  "model": "gpt-4o-mini",
+  "config": {
+    "requests_per_level": 40,
+    "max_tokens": 200,
+    "temperature": 0.7,
+    "prompt": "Explain the difference between prefill and decode in LLM inference, and why they have different hardware bottlenecks."
+  },
+  "results": [
+    {
+      "concurrency": 4,
+      "requests": 40,
+      "succeeded": 0,
+      "failed": 40,
+      "errors": [
+        "HTTP 401: {\n    \"error\": {\n        \"message\": \"You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY), or as the password field (with blank username) if you're accessing the API from your browser and are prompted for a"
+      ],
+      "wall_seconds": 4.11,
+      "output_tokens": 0,
+      "ttft_ms": null,
+      "total_response_ms": null,
+      "itl_ms": null,
+      "perceived_tps": null,
+      "total_tps": 0,
+      "requests_per_second": 0,
+      "ttft_mean_over_p50": null
+    }
+  ]
+}
