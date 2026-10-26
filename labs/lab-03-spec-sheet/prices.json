@@ -1,0 +1,24 @@
+{
+  "_comment": [
+    "On-demand per-GPU-hour prices. THESE ROT. Re-check before you spend anything.",
+    "Cheapest secure on-demand observed, excluding spot and peer-to-peer marketplaces.",
+    "Sourced from gpuperhour.com on the date below. Your job: verify against the providers",
+    "you can actually sign up for and pay, and add rows for AWS so you can see the premium."
+  ],
+  "as_of": "2026-10-19",
+  "source": "https://gpuperhour.com/",
+  "prices_usd_per_gpu_hour": {
+    "a100_sxm":  { "price": 1.05, "provider": "Vast.ai" },
+    "l40s":      { "price": 0.97, "provider": "Massed Compute" },
+    "h100_pcie": { "price": 2.50, "provider": "Hyperstack" },
+    "h100_sxm":  { "price": 2.90, "provider": "Ori" },
+    "h200_sxm":  { "price": 5.29, "provider": "RunPod" },
+    "b200_sxm":  { "price": 8.79, "provider": "Lyceum" }
+  },
+  "_todo": [
+    "Add l4 — not listed on the source page.",
+    "Add b300_sxm — not listed on the source page.",
+    "Add AWS p5/p5e/g6e on-demand so the hyperscaler premium is visible in the table.",
+    "Note which of these you can actually create an account on and pay from Nigeria."
+  ]
+}

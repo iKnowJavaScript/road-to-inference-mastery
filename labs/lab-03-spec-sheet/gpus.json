@@ -1,0 +1,99 @@
+{
+  "_comment": [
+    "GPU spec sheet for Lab 03. DENSE figures only — never the 'with sparsity' numbers",
+    "vendors headline, because inference is dense (Ch 3.1.1).",
+    "FLOPS are Tensor Core, in TFLOPS. Bandwidth in TB/s. VRAM in GB.",
+    "NVIDIA doubles FLOPS for each halving of precision, so fp8 = 2x bf16, fp4 = 2x fp8.",
+    "Your job in Lab 03: verify every row against the vendor spec sheet and fix what's wrong."
+  ],
+  "gpus": {
+    "a100_sxm": {
+      "name": "A100 SXM4 80GB",
+      "arch": "Ampere",
+      "year": 2020,
+      "tflops": { "bf16": 312, "fp8": null, "fp4": null },
+      "bandwidth_tbs": 2.039,
+      "vram_gb": 80,
+      "nvlink_gbs": 600,
+      "mig": 7,
+      "notes": "No FP8 Tensor Cores. PCIe variant has ~5% less bandwidth (Ch 3.3)."
+    },
+    "l4": {
+      "name": "L4 24GB",
+      "arch": "Ada Lovelace",
+      "year": 2023,
+      "tflops": { "bf16": 121, "fp8": 242, "fp4": null },
+      "bandwidth_tbs": 0.3,
+      "vram_gb": 24,
+      "nvlink_gbs": 0,
+      "mig": 0,
+      "notes": "No NVLink. Book's pick for cheap small-model work: embeddings, CV."
+    },
+    "l40s": {
+      "name": "L40S 48GB",
+      "arch": "Ada Lovelace",
+      "year": 2023,
+      "tflops": { "bf16": 181, "fp8": 362, "fp4": null },
+      "bandwidth_tbs": 0.864,
+      "vram_gb": 48,
+      "nvlink_gbs": 0,
+      "mig": 0,
+      "notes": "No NVLink — a major limitation (Ch 3.2.2). Book argues an H100 MIG slice beats it."
+    },
+    "h100_pcie": {
+      "name": "H100 PCIe 80GB",
+      "arch": "Hopper",
+      "year": 2022,
+      "tflops": { "bf16": 378, "fp8": 756, "fp4": null },
+      "bandwidth_tbs": 2.0,
+      "vram_gb": 80,
+      "nvlink_gbs": 600,
+      "mig": 7,
+      "notes": "Often listed as 'H100' at a cheap price. It is NOT the SXM part — check before you book."
+    },
+    "h100_sxm": {
+      "name": "H100 SXM5 80GB",
+      "arch": "Hopper",
+      "year": 2022,
+      "tflops": { "bf16": 989, "fp8": 1979, "fp4": null },
+      "bandwidth_tbs": 3.35,
+      "vram_gb": 80,
+      "nvlink_gbs": 900,
+      "mig": 7,
+      "notes": "The reference point for this whole book. 132 SMs, 50MB L2, 256KB L1 per SM."
+    },
+    "h200_sxm": {
+      "name": "H200 SXM 141GB",
+      "arch": "Hopper",
+      "year": 2024,
+      "tflops": { "bf16": 989, "fp8": 1979, "fp4": null },
+      "bandwidth_tbs": 4.8,
+      "vram_gb": 141,
+      "nvlink_gbs": 900,
+      "mig": 7,
+      "notes": "IDENTICAL compute to H100. Only bandwidth and capacity change. The purest roofline experiment on the market."
+    },
+    "b200_sxm": {
+      "name": "B200 192GB",
+      "arch": "Blackwell",
+      "year": 2024,
+      "tflops": { "bf16": 2250, "fp8": 4500, "fp4": 9000 },
+      "bandwidth_tbs": 8.0,
+      "vram_gb": 192,
+      "nvlink_gbs": 1800,
+      "mig": 7,
+      "notes": "Adds FP4 and microscaling formats (MXFP8/MXFP4/NVFP4). Book quotes FP8 as '~5 PFLOPS' — spec sheets say 4.5. Reconcile that."
+    },
+    "b300_sxm": {
+      "name": "B300 288GB",
+      "arch": "Blackwell",
+      "year": 2025,
+      "tflops": { "bf16": 2250, "fp8": 4500, "fp4": 9000 },
+      "bandwidth_tbs": 8.0,
+      "vram_gb": 288,
+      "nvlink_gbs": 1800,
+      "mig": 7,
+      "notes": "B200 with more memory. Same compute, same bandwidth."
+    }
+  }
+}
