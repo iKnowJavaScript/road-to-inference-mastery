@@ -19,13 +19,18 @@
 // DENSE numbers (not the "with sparsity" figures vendors like to headline).
 // Verify every row against the vendor spec sheet — that IS Lab 03.
 // ---------------------------------------------------------------------------
+// tflops is PER PRECISION. You must use the tensor cores that match the
+// precision you're storing in — FLOPS roughly double each time precision
+// halves (Ch 3.1.1), and an A100 has no FP8 cores at all. Using one
+// precision's FLOPS with another's byte count is the easiest way to get a
+// wrong answer here, and it is exactly the bug this file used to have.
 const GPUS = {
-  h100:      { name: "H100 SXM5 80GB",  tflops_bf16:  989, tbs: 3.35, vram: 80  },
-  h100_pcie: { name: "H100 PCIe 80GB",  tflops_bf16:  756, tbs: 2.00, vram: 80  },
-  h200:      { name: "H200 SXM 141GB",  tflops_bf16:  989, tbs: 4.80, vram: 141 },
-  a100:      { name: "A100 SXM 80GB",   tflops_bf16:  312, tbs: 2.04, vram: 80  },
-  l40s:      { name: "L40S 48GB",       tflops_bf16:  181, tbs: 0.86, vram: 48  },
-  b200:      { name: "B200 192GB",      tflops_bf16: 2250, tbs: 8.00, vram: 192 },
+  h100:      { name: "H100 SXM5 80GB",  tflops: { bf16:  989, fp8: 1979, fp4: null }, tbs: 3.35, vram: 80  },
+  h100_pcie: { name: "H100 PCIe 80GB",  tflops: { bf16:  378, fp8:  756, fp4: null }, tbs: 2.00, vram: 80  },
+  h200:      { name: "H200 SXM 141GB",  tflops: { bf16:  989, fp8: 1979, fp4: null }, tbs: 4.80, vram: 141 },
+  a100:      { name: "A100 SXM 80GB",   tflops: { bf16:  312, fp8: null, fp4: null }, tbs: 2.04, vram: 80  },
+  l40s:      { name: "L40S 48GB",       tflops: { bf16:  181, fp8:  362, fp4: null }, tbs: 0.86, vram: 48  },
+  b200:      { name: "B200 192GB",      tflops: { bf16: 2250, fp8: 4500, fp4: 9000 }, tbs: 8.00, vram: 192 },
 };
 
 const args = {};
@@ -116,7 +121,13 @@ const rule = (c = "─") => line("  " + c.repeat(84));
   const cfg = await loadConfig(args.model);
   const m = analyzeConfig(cfg);
 
-  const FLOPS = gpu.tflops_bf16 * 1e12;
+  const PRECISION = BITS === 4 ? "fp4" : BITS === 8 ? "fp8" : "bf16";
+  const tflops = gpu.tflops[PRECISION];
+  if (!tflops) {
+    console.error(`\n  ${gpu.name} has no ${PRECISION} Tensor Cores — pick another --gpu or --bits.\n`);
+    process.exit(1);
+  }
+  const FLOPS = tflops * 1e12;
   const BW = gpu.tbs * 1e12;
   const opsByte = FLOPS / BW;
 
@@ -141,7 +152,7 @@ const rule = (c = "─") => line("  " + c.repeat(84));
        `   (fits in ${gpu.vram} GB? ${weightBytes / 1e9 < gpu.vram * 0.9 ? "yes" : "NO — needs >1 GPU"})`);
 
   line("\n  GPU BALANCE POINT");
-  line(`    ${gpu.tflops_bf16} TFLOPS ÷ ${gpu.tbs} TB/s  =  ops:byte ${opsByte.toFixed(0)}`);
+  line(`    ${tflops} TFLOPS (${PRECISION}) ÷ ${gpu.tbs} TB/s  =  ops:byte ${opsByte.toFixed(0)}`);
   line(`    -> this GPU needs ${opsByte.toFixed(0)} operations per byte read, or something idles`);
 
   // ---- decode: the linear layers, which are most of the weights ----
@@ -157,7 +168,9 @@ const rule = (c = "─") => line("  " + c.repeat(84));
   line(`    ceiling, whole GPU at batch ${BATCH}: ${(BATCH / weightReadSec).toFixed(0)} tok/s`);
   line(`    ** batch size needed to stop being memory bound: ${batchToSaturate} **`);
   if (BYTES < 2)
-    line(`       (at 16-bit it would be ${Math.ceil(opsByte)} — quantizing halved it)`);
+    line(`       (roughly the same at 16-bit: FLOPS double exactly as bytes halve, so`);
+  if (BYTES < 2)
+    line(`        quantizing doubles your throughput but does NOT lower this bar)`);
 
   // ---- prefill ----
   const prefillAI = (2 * SEQ * BATCH) / BYTES;

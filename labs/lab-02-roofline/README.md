@@ -54,9 +54,17 @@ single-user ceiling to your best measured perceived TPS.
 **3. Find the batch-size cliff.** Sweep `--batch 1 8 32 128 296 512` and watch the verdict flip.
 Then re-read your Lab 01 sweep table. You measured the left-hand edge of a curve that keeps going.
 
-**4. Quantization as a roofline move.** Same model at `--bits 16`, `8`, `4`. Two things change: the
-ceiling, and the batch size needed to saturate. Explain *why* both move, in one sentence each. This
-is Chapter 5.1 arriving early.
+**4. Quantization as a roofline move.** Same model at `--bits 16`, `8`, `4`. The single-user ceiling
+doubles each time. The saturation batch **doesn't move** — work out why before reading on.
+
+> Because the FP8 Tensor Cores are twice as fast as the bf16 ones, ops:byte rises from 295 to 591 at
+> the same moment bytes-per-weight falls from 2 to 1. The two effects cancel exactly. Quantization
+> doubles your throughput and frees weight memory for more KV cache; it does not lower the bar.
+>
+> Using one precision's FLOPS with another's byte count is the easiest mistake to make here — and
+> it's the bug this tool shipped with. Check which precision's TFLOPS you're holding.
+
+This is Chapter 5.1 arriving early.
 
 **5. The MoE trap.** Run a dense 8B, then `Qwen/Qwen3-30B-A3B`. Note total vs active parameters and
 the single-user ceiling. Then re-read the MoE paragraph in your Ch 2 note about what happens under
