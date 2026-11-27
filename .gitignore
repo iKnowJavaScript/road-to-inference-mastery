@@ -6,3 +6,6 @@ __pycache__/
 models/
 *.safetensors
 *.gguf
+
+# build-in-public drafts stay local
+writing/

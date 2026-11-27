@@ -16,9 +16,6 @@ cheap, and reliable in production.
 Primary text: *Inference Engineering* by Philip Kiely (Baseten, 2026). Every chapter gets a
 companion note and a hands-on lab with real measurements.
 
-**Latest write-up:** [I rented an H100 to find out what a shared API was hiding](writing/lab04-i-rented-an-h100.md)
-(Chapter 4: serving Qwen3-8B with vLLM, batching measured end to end).
-
 ## What's in here
 
 | Folder | What it holds | When you need it |
@@ -27,7 +24,6 @@ companion note and a hands-on lab with real measurements.
 | `notes/` | One companion note per chapter — explains the machinery under the chapter and goes past it | After reading each chapter |
 | `labs/` | Hands-on work. Each lab is runnable and produces real measurements | Every week |
 | `benchmarks/` | The numbers your labs produce, plus `spend.csv` for GPU costs | Automatic — labs write here |
-| `writing/` | Build-in-public drafts | End of each week |
 | `glossary.md` | Terms in plain language, added as you meet them | Whenever a word won't stick |
 | `ROADMAP.md` | The full 5-week plan and GPU budget | When you finish a week |
 
