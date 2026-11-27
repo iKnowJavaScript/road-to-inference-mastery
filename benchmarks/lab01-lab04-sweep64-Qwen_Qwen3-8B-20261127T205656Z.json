@@ -1,0 +1,275 @@
+{
+  "lab": "01-latency-truth",
+  "runner": "node",
+  "timestamp_utc": "20261127T205656Z",
+  "endpoint": "http://127.0.0.1:8000/v1",
+  "model": "Qwen/Qwen3-8B",
+  "config": {
+    "requests_per_level": 200,
+    "max_tokens": 200,
+    "temperature": 0.7,
+    "prompt": "Explain the difference between prefill and decode in LLM inference, and why they have different hardware bottlenecks."
+  },
+  "results": [
+    {
+      "concurrency": 1,
+      "requests": 200,
+      "succeeded": 200,
+      "failed": 0,
+      "errors": [],
+      "wall_seconds": 273.8,
+      "output_tokens": 39968,
+      "ttft_ms": {
+        "n": 200,
+        "mean": 35.88,
+        "p50": 35.53,
+        "p90": 38.13,
+        "p95": 40.6,
+        "p99": 45.79,
+        "min": 20.44,
+        "max": 50.89
+      },
+      "total_response_ms": {
+        "n": 200,
+        "mean": 1368.95,
+        "p50": 1368.68,
+        "p90": 1371.07,
+        "p95": 1372.87,
+        "p99": 1374.92,
+        "min": 1354.6,
+        "max": 1383.93
+      },
+      "itl_ms": {
+        "n": 39768,
+        "mean": 6.7,
+        "p50": 6.7,
+        "p90": 6.8,
+        "p95": 6.87,
+        "p99": 11.6,
+        "min": 0.02,
+        "max": 21.87
+      },
+      "perceived_tps": {
+        "n": 200,
+        "mean": 149.16,
+        "p50": 149.26,
+        "p10": 148.53,
+        "p5": 148.5,
+        "p1": 147.75,
+        "min": 147.74,
+        "max": 150.09
+      },
+      "total_tps": 145.98,
+      "requests_per_second": 0.73,
+      "ttft_mean_over_p50": 1.01
+    },
+    {
+      "concurrency": 8,
+      "requests": 200,
+      "succeeded": 200,
+      "failed": 0,
+      "errors": [],
+      "wall_seconds": 35.88,
+      "output_tokens": 39978,
+      "ttft_ms": {
+        "n": 200,
+        "mean": 56.73,
+        "p50": 46.84,
+        "p90": 93.98,
+        "p95": 98.16,
+        "p99": 105.59,
+        "min": 27.3,
+        "max": 106.55
+      },
+      "total_response_ms": {
+        "n": 200,
+        "mean": 1431.67,
+        "p50": 1427.22,
+        "p90": 1458.47,
+        "p95": 1465.85,
+        "p99": 1481.46,
+        "min": 1395.59,
+        "max": 1485.66
+      },
+      "itl_ms": {
+        "n": 39778,
+        "mean": 6.91,
+        "p50": 6.85,
+        "p90": 7.08,
+        "p95": 7.91,
+        "p99": 12.52,
+        "min": 0.01,
+        "max": 36.46
+      },
+      "perceived_tps": {
+        "n": 200,
+        "mean": 144.66,
+        "p50": 144.56,
+        "p10": 143.34,
+        "p5": 143.09,
+        "p1": 142.66,
+        "min": 142.44,
+        "max": 146.38
+      },
+      "total_tps": 1114.16,
+      "requests_per_second": 5.57,
+      "ttft_mean_over_p50": 1.21
+    },
+    {
+      "concurrency": 32,
+      "requests": 200,
+      "succeeded": 200,
+      "failed": 0,
+      "errors": [],
+      "wall_seconds": 10.99,
+      "output_tokens": 39871,
+      "ttft_ms": {
+        "n": 200,
+        "mean": 131.64,
+        "p50": 131.5,
+        "p90": 196.25,
+        "p95": 196.58,
+        "p99": 196.81,
+        "min": 43.41,
+        "max": 196.84
+      },
+      "total_response_ms": {
+        "n": 200,
+        "mean": 1584.74,
+        "p50": 1587.82,
+        "p90": 1647.17,
+        "p95": 1658.61,
+        "p99": 1666.38,
+        "min": 1441.98,
+        "max": 1668.04
+      },
+      "itl_ms": {
+        "n": 39671,
+        "mean": 7.32,
+        "p50": 7.2,
+        "p90": 7.56,
+        "p95": 9.07,
+        "p99": 14.7,
+        "min": 0,
+        "max": 52.23
+      },
+      "perceived_tps": {
+        "n": 200,
+        "mean": 136.54,
+        "p50": 136.37,
+        "p10": 134.59,
+        "p5": 134.17,
+        "p1": 131.46,
+        "min": 130.42,
+        "max": 146.15
+      },
+      "total_tps": 3627.06,
+      "requests_per_second": 18.19,
+      "ttft_mean_over_p50": 1
+    },
+    {
+      "concurrency": 64,
+      "requests": 200,
+      "succeeded": 200,
+      "failed": 0,
+      "errors": [],
+      "wall_seconds": 6.71,
+      "output_tokens": 39604,
+      "ttft_ms": {
+        "n": 200,
+        "mean": 177.5,
+        "p50": 143.77,
+        "p90": 290.62,
+        "p95": 291,
+        "p99": 291.1,
+        "min": 37.86,
+        "max": 291.16
+      },
+      "total_response_ms": {
+        "n": 200,
+        "mean": 1771.58,
+        "p50": 1780.41,
+        "p90": 1896.07,
+        "p95": 1902.13,
+        "p99": 1906.07,
+        "min": 1430.95,
+        "max": 1907.03
+      },
+      "itl_ms": {
+        "n": 39404,
+        "mean": 8.09,
+        "p50": 7.81,
+        "p90": 8.74,
+        "p95": 10.6,
+        "p99": 20.03,
+        "min": 0,
+        "max": 71.42
+      },
+      "perceived_tps": {
+        "n": 200,
+        "mean": 123.73,
+        "p50": 123.03,
+        "p10": 120.86,
+        "p5": 120.34,
+        "p1": 117.96,
+        "min": 117.21,
+        "max": 145.81
+      },
+      "total_tps": 5901.09,
+      "requests_per_second": 29.8,
+      "ttft_mean_over_p50": 1.23
+    },
+    {
+      "concurrency": 128,
+      "requests": 200,
+      "succeeded": 200,
+      "failed": 0,
+      "errors": [],
+      "wall_seconds": 6.57,
+      "output_tokens": 39606,
+      "ttft_ms": {
+        "n": 200,
+        "mean": 1341.88,
+        "p50": 1650.93,
+        "p90": 1987.83,
+        "p95": 1988.38,
+        "p99": 1988.71,
+        "min": 279.81,
+        "max": 1990.65
+      },
+      "total_response_ms": {
+        "n": 200,
+        "mean": 2927.7,
+        "p50": 3234.59,
+        "p90": 3584.68,
+        "p95": 3585.87,
+        "p99": 3586.57,
+        "min": 1888.64,
+        "max": 3599.98
+      },
+      "itl_ms": {
+        "n": 39406,
+        "mean": 8.05,
+        "p50": 7.82,
+        "p90": 8.52,
+        "p95": 10.59,
+        "p99": 19.81,
+        "min": 0,
+        "max": 72.43
+      },
+      "perceived_tps": {
+        "n": 200,
+        "mean": 124.4,
+        "p50": 123.42,
+        "p10": 121.16,
+        "p5": 120.9,
+        "p1": 120.62,
+        "min": 120.58,
+        "max": 146.8
+      },
+      "total_tps": 6029.02,
+      "requests_per_second": 30.44,
+      "ttft_mean_over_p50": 0.81
+    }
+  ]
+}

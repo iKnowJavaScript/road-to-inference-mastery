@@ -98,10 +98,14 @@ finding out what is the whole point of the exercise.
 
 | Prediction | Predicted | Measured | Off by | Why |
 |---|---|---|---|---|
-| single-user tok/s | 205 | | | |
-| perceived TPS @ 32 | 145 | | | |
-| total TPS @ 32 | 4,640 | | | |
-| `running` plateau | 105 | | | |
-| peak KV % | 85 % | | | |
-| prefix cache hit rate | 90 % | | | |
-| $/M tokens | $0.174 | | | |
+| single-user tok/s | 205 | 149.3 | −27 % | ITL 6.7 ms vs the 4.9 ms the roofline allows. Real kernels don't sustain 3.35 TB/s, decode also reads KV cache, and every step pays scheduler/sampling/kernel-launch overhead. 73 % of ceiling. |
+| perceived TPS @ 32 | 145 | 131.7 | −9 % | Close. Each step now also reads 32 sequences' KV cache, and new requests' prefills interleave with decode steps. |
+| total TPS @ 32 | 4,640 | 3,782 | −18 % | Per-user speed was lower, and total TPS also counts each request's TTFT and the gap before a worker sends its next request (3,782 ÷ 32 = 118 < 131.7). |
+| batch 32: memory or compute bound? | compute | memory | wrong | `tco.mjs` said memory: saturation is ~296, so batch 32 is far below it. Confirmed by 1 → 64 users giving 40× total throughput for only −18 % per user. |
+| sequences that fit at 4096 | 105 | 97 | −8 % | KV per token was exact (144 KiB). Less memory was left after weights, CUDA graphs and activation reserve: 54.6 GiB. |
+| `running` plateau | 105 | 64 | n/a | Hit `--max-num-seqs 64` first. The KV wall was never tested. |
+| `waiting` climbs at concurrency | 128 | 128 | ✓ | Right answer, wrong reason: the 64 cap, not the KV cache. |
+| peak KV % | 85 % | 4.1 % | ~20× | Paged KV cache allocates per token *used*, not per `--max-model-len`. Requests were ~250 tokens, not 4,096. |
+| queue share of TTFT @ 128 | 30 % | ~91 % | 3× | 64 running + 64 waiting: TTFT p50 went 144 → 1,651 ms while per-user TPS stayed at 123. Almost all of it was queueing. |
+| prefix cache hit rate | 90 % | 0.0 % (not run) | n/a | Experiment 4 not run. Server log shows 0.0 % throughout, so caching was likely off by default. |
+| $/M tokens | $0.174 | $0.323 | 1.86× | Price 1.52× ($4.40 RunPod vs $2.90 Ori) ÷ throughput 0.82×. At concurrency 64: $0.207. |
