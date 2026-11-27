@@ -10,7 +10,7 @@
 
 ---
 
-Victor Omolayo's journey into **inference engineering** — making generative AI models fast,
+This is my journey into **inference engineering** — making generative AI models fast,
 cheap, and reliable in production.
 
 Primary text: *Inference Engineering* by Philip Kiely (Baseten, 2026). Every chapter gets a
