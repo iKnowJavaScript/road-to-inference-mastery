@@ -16,6 +16,10 @@ cheap, and reliable in production.
 Primary text: *Inference Engineering* by Philip Kiely (Baseten, 2026). Every chapter gets a
 companion note and a hands-on lab with real measurements.
 
+**Write-ups:**
+- [I rented an H100 to find out what a shared API was hiding](https://dev.to/kingkonsole/i-rented-an-h100-to-find-out-what-a-shared-api-was-hiding-1afh)
+  (Chapter 4: serving Qwen3-8B with vLLM, batching measured end to end)
+
 ## What's in here
 
 | Folder | What it holds | When you need it |
