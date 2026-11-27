@@ -1,5 +1,9 @@
 # Road to Inference Mastery
 
+<p align="center">
+  <img src="assets/inference-engineering-cover.jpg" alt="Inference Engineering by Philip Kiely, book cover" width="260">
+</p>
+
 > ### 👉 New here, or coming back after a break? Open **[START-HERE.md](START-HERE.md)**.
 > It tells you which file to open, in what order, day by day. Ignore everything else until it
 > sends you there.
@@ -9,7 +13,11 @@
 Victor Omolayo's journey into **inference engineering** — making generative AI models fast,
 cheap, and reliable in production.
 
-Primary text: *Inference Engineering* by Philip Kiely (Baseten, 2026).
+Primary text: *Inference Engineering* by Philip Kiely (Baseten, 2026). Every chapter gets a
+companion note and a hands-on lab with real measurements.
+
+**Latest write-up:** [I rented an H100 to find out what a shared API was hiding](writing/lab04-i-rented-an-h100.md)
+(Chapter 4: serving Qwen3-8B with vLLM, batching measured end to end).
 
 ## What's in here
 
