@@ -1,0 +1,217 @@
+#!/usr/bin/env node
+// agent — a minimal but complete agent, built on the same loop as `ask`.
+//
+// Samples (the SSH tunnel to the pod must be up — see labs/lab-04-vllm):
+//   ./agents/agent "Compare vLLM and SGLang: what is each best at?"
+//   ./agents/agent --trace "List 3 features added in the latest vLLM release, from its GitHub."
+//   ./agents/agent --trace "Summarise what PagedAttention is, using the vLLM docs."
+//   TAVILY_API_KEY=tvly-... ./agents/agent "..."   # give subagents web_search too
+//
+// Test it offline (no GPU, no tunnel, no internet):
+//   node --test agents/agent.test.mjs
+//
+// This is `ask` with two extra tools that turn a chat loop into an agent:
+//
+//   • spawn_subagent(task)  — runs ANOTHER copy of this same loop, with its own
+//                             context and its own tools, and hands back only a
+//                             short summary. That is delegation + handover.
+//   • finish(result)        — the loop declares the task done and returns its
+//                             conclusion. That is explicit task completion.
+//
+// The whole program is ONE function, runAgent(), used at two levels:
+//   - the orchestrator is runAgent() with [spawn_subagent, finish]
+//   - each subagent is   runAgent() with [fetch_url, web_search, finish]
+// A subagent is therefore just a tool whose body is another agent.
+//
+// Env: ASK_URL (default http://localhost:8001/v1), ASK_MODEL (default Qwen/Qwen3-8B)
+// Zero dependencies, Node 18+.
+
+const BASE = process.env.ASK_URL ?? "http://localhost:8001/v1";
+const MODEL = process.env.ASK_MODEL ?? "Qwen/Qwen3-8B";
+const PAGE_CHARS = 5000;         // trim each page to stay inside a 32k context
+const ORCH_STEPS = 6;            // orchestrator rounds before we give up
+const SUB_STEPS = 5;             // subagent rounds before it gives up
+
+const argv = process.argv.slice(2);
+const trace = argv.includes("--trace");
+const goal = argv.filter((a) => !a.startsWith("--")).join(" ").trim();
+if (!goal) {
+  console.error('usage: agent [--trace] "a task to accomplish"');
+  process.exit(1);
+}
+
+// ----------------------------------------------------------- pretty output ----
+const C = { dim: "\x1b[2m", cyan: "\x1b[36m", green: "\x1b[32m", off: "\x1b[0m" };
+const log = (s) => process.stderr.write(s + "\n");
+const say = (label, s, pad = "") => log(`${pad}${C.cyan}[${label}]${C.off} ${s}`);
+const tr = (s, pad = "") => { if (trace) log(`${pad}${C.dim}${s}${C.off}`); };
+
+// ------------------------------------------------------------ the model call ----
+async function chat(messages, tools) {
+  const res = await fetch(`${BASE}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: MODEL, messages, tools, tool_choice: "auto", max_tokens: 1024 }),
+  }).catch((e) => {
+    console.error(`\ncan't reach ${BASE} — is the SSH tunnel up?  (${e.cause?.code ?? e.message})`);
+    process.exit(1);
+  });
+  if (!res.ok) { console.error(`\nHTTP ${res.status}: ${await res.text()}`); process.exit(1); }
+  const body = await res.json();
+  return { msg: body.choices[0].message, usage: body.usage ?? {} };
+}
+
+// ----------------------------------------------------- leaf tools (real work) ----
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) agent-cli";
+const htmlToText = (h) => h
+  .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ")
+  .replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+  .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+
+async function fetch_url({ url }) {
+  const res = await fetch(url, { headers: { "User-Agent": UA }, redirect: "follow",
+    signal: AbortSignal.timeout(20000) });
+  const text = (res.headers.get("content-type") ?? "").includes("html")
+    ? htmlToText(await res.text()) : await res.text();
+  return `[${res.status}] ${url}\n` + text.slice(0, PAGE_CHARS) +
+    (text.length > PAGE_CHARS ? "\n…[truncated]" : "");
+}
+
+// Search needs a key; without one, subagents only get fetch_url.
+const SEARCH_KEY = process.env.TAVILY_API_KEY;
+async function web_search({ query }) {
+  const res = await fetch("https://api.tavily.com/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${SEARCH_KEY}` },
+    body: JSON.stringify({ query, max_results: 5 }), signal: AbortSignal.timeout(20000),
+  });
+  if (!res.ok) return `Search failed: HTTP ${res.status}`;
+  const j = await res.json();
+  return j.results.map((r) => `- ${r.title}\n  ${r.url}\n  ${htmlToText(r.content ?? "")}`).join("\n")
+    || "No results.";
+}
+
+// ---------------------------------------------------------- tool definitions ----
+const SCHEMA = {
+  fetch_url: { description: "Fetch a web page and return its readable text.",
+    parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
+  web_search: { description: "Search the web; returns titles, URLs and snippets.",
+    parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
+  spawn_subagent: {
+    description: "Delegate one self-contained research question to a fresh subagent. " +
+      "It has its own web tools and its own memory, and returns a short written summary. " +
+      "Use this to keep your own context small; give it ONE clear question at a time.",
+    parameters: { type: "object",
+      properties: { task: { type: "string", description: "A single, self-contained question." } },
+      required: ["task"] } },
+  finish: {
+    description: "Call this when the task is complete. Put your final conclusion in `result`.",
+    parameters: { type: "object",
+      properties: { result: { type: "string", description: "The final answer / summary." } },
+      required: ["result"] } },
+};
+const toolList = (names) =>
+  names.filter((n) => n !== "web_search" || SEARCH_KEY)
+       .map((name) => ({ type: "function", function: { name, ...SCHEMA[name] } }));
+
+// ================================================================ the loop ====
+// ONE loop, used for the orchestrator and for every subagent. The only
+// differences are the system prompt, which tools it may call, and the budget.
+// It returns a string: the argument of finish(), or its last words if it never
+// called finish. That returned string is the ONLY thing the caller sees — which
+// is exactly what "handover" means.
+async function runAgent({ system, task, tools, impl, label, maxSteps, pad = "" }) {
+  const messages = [{ role: "system", content: system }, { role: "user", content: task }];
+
+  for (let step = 1; step <= maxSteps; step++) {
+    const { msg, usage } = await chat(messages, tools);
+    tr(`round ${step}: ${usage.prompt_tokens} prompt tok → ${usage.completion_tokens} out, ` +
+       (msg.tool_calls?.length ? `${msg.tool_calls.length} call(s)` : "no call"), pad);
+
+    // The model "thinking out loud" — planning, or reflecting on a result.
+    if (msg.content?.trim()) say(label, `💭 ${msg.content.trim()}`, pad);
+
+    if (!msg.tool_calls?.length) return msg.content?.trim() || "(no answer)";
+
+    messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: msg.tool_calls });
+
+    for (const call of msg.tool_calls) {
+      const name = call.function.name;
+      let args = {};
+      try { args = JSON.parse(call.function.arguments || "{}"); } catch {}
+
+      if (name === "finish") {                       // ← explicit completion
+        say(label, `${C.green}✓ finished${C.off}`, pad);
+        return args.result ?? "(finished, no result given)";
+      }
+
+      say(label, `→ ${name}(${JSON.stringify(args).slice(0, 90)})`, pad);
+      let result;
+      try {
+        result = await impl[name](args);
+      } catch (e) {
+        result = `Tool error: ${e.message}`;         // errors go back to the model
+      }
+      tr(`  ← ${String(result).length} chars`, pad);
+      messages.push({ role: "tool", tool_call_id: call.id, content: String(result) });
+    }
+  }
+  return `(${label} hit its ${maxSteps}-round budget without finishing)`;
+}
+
+// ----------------------------------------- a subagent, exposed AS a tool ----
+// spawn_subagent is an ordinary tool from the orchestrator's point of view: it
+// passes a task string and gets a string back. Inside, a whole fresh loop runs.
+let subCount = 0;
+async function spawn_subagent({ task }) {
+  const id = `sub:${++subCount}`;
+  say("orchestrator", `spawns ${id} → “${task}”`, "");
+  const summary = await runAgent({
+    label: id,
+    pad: "    ",                                      // indent so nesting is visible
+    system:
+      "You are a focused research subagent. Use your web tools to answer the ONE question you are " +
+      "given, then call finish(result) with a tight summary (<120 words) and the URLs you used. " +
+      "Do not pad. /no_think",
+    task,
+    tools: toolList(["fetch_url", "web_search", "finish"]),  // note: no spawn_subagent → no runaway nesting
+    impl: { fetch_url, web_search, finish: () => {} },
+    maxSteps: SUB_STEPS,
+  });
+  say("orchestrator", `← ${id} handed back ${summary.length} chars`, "");
+  return summary;                                     // ← the handover: only the summary returns
+}
+
+// =============================================================== main =========
+const topic = goal;
+
+// Phase 1 — PLAN. One tool-free call so you can see the agent's intent first.
+say("orchestrator", "planning…");
+const { msg: planMsg } = await chat(
+  [{ role: "system", content: "Write a short numbered plan (3–5 steps) to accomplish the task. " +
+      "Plain text only, no preamble. /no_think" },
+   { role: "user", content: topic }],
+  []);
+const plan = planMsg.content?.trim() || "(no plan produced)";
+log(`\n${C.green}PLAN${C.off}\n${plan}\n`);
+
+// Phase 2 — ACT. The orchestrator loop: delegate, inspect, iterate, finish.
+const answer = await runAgent({
+  label: "orchestrator",
+  system:
+    "You are an orchestrator agent. You have a plan and two tools: spawn_subagent to delegate " +
+    "research, and finish to deliver the result. Delegate each research question to a subagent " +
+    "(do NOT browse yourself). After each subagent returns, read its summary and decide the next " +
+    "step. When you have enough to answer the user's task well, call finish(result) with a clear, " +
+    "structured conclusion. Keep at most a few subagents. /no_think\n\nPLAN:\n" + plan,
+  task: topic,
+  tools: toolList(["spawn_subagent", "finish"]),
+  impl: { spawn_subagent, finish: () => {} },
+  maxSteps: ORCH_STEPS,
+});
+
+// Phase 3 — the finished result (this is the only thing printed to stdout).
+log(`\n${C.green}RESULT${C.off}`);
+console.log(answer);

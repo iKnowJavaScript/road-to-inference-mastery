@@ -280,7 +280,7 @@ across GPUs and interconnects), **Nsight Compute** (one kernel in depth).
   the client's, which is impossible.
 - Queue at c=128: TTFT p50 144 → 1,651 ms while per-user TPS held at 123. **~91 % of TTFT was waiting.**
 - Prefix cache hit rate: not run (log shows 0.0 % all session) · TTFT improvement: not run
-- GPU hours: ~2.7 · spend: ~$11.80 at $4.40/hr *(predicted $2.90/hr: that was Ori's price, not RunPod's)*
+- GPU hours: 3.13 · spend: $13.80 at $4.40/hr *(predicted $2.90/hr: that was Ori's price, not RunPod's)*
 - **Biggest miss between prediction and measurement, and why:** peak KV usage, 85 % predicted vs
   4.1 % measured. I modelled every sequence as if it held a full 4,096-token context; PagedAttention
   only allocates what's actually used. Runner-up: I predicted batch 32 would be compute bound. It's

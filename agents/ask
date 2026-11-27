@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+// ask — chat with the vLLM pod (via the SSH tunnel) with web tools.
+//   ask "what changed in vllm 0.11?"
+//   ask --no-tools "explain kv cache"
+// Env: ASK_URL (default http://localhost:8001/v1), ASK_MODEL (default Qwen/Qwen3-8B)
+// Zero dependencies, Node 18+.
+
+// ./agents/ask --trace "your question"
+
+const BASE = process.env.ASK_URL ?? "http://localhost:8001/v1";
+const MODEL = process.env.ASK_MODEL ?? "Qwen/Qwen3-8B";
+const MAX_STEPS = 8;           // tool-call rounds before giving up
+const PAGE_CHARS = 6000;       // keep tool results well inside a 32k context
+
+const argv = process.argv.slice(2);
+const flags = new Set(argv.filter((a) => a.startsWith("--")));
+const noTools = flags.has("--no-tools");
+const trace = flags.has("--trace");   // print each round: tokens sent, what came back
+const question = argv.filter((a) => !a.startsWith("--")).join(" ").trim();
+if (!question) {
+  console.error('usage: ask [--no-tools] [--trace] "your question"');
+  process.exit(1);
+}
+
+const dim = (s) => process.stderr.write(`\x1b[2m${s}\x1b[0m\n`);
+
+// ---------------------------------------------------------------- tools ----
+const tools = [
+  {
+    type: "function",
+    function: {
+      name: "web_search",
+      description: "Search the web. Returns titles, URLs and snippets.",
+      parameters: {
+        type: "object",
+        properties: { query: { type: "string" } },
+        required: ["query"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "fetch_url",
+      description: "Fetch a web page and return its readable text.",
+      parameters: {
+        type: "object",
+        properties: { url: { type: "string" } },
+        required: ["url"],
+      },
+    },
+  },
+];
+
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ask-cli";
+
+function htmlToText(html) {
+  return html
+    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+}
+
+// Search needs an API key: TAVILY_API_KEY (tavily.com, free tier) or
+// BRAVE_API_KEY (api.search.brave.com, free tier). Without one, only
+// fetch_url is offered to the model.
+const SEARCH = process.env.TAVILY_API_KEY ? "tavily"
+             : process.env.BRAVE_API_KEY ? "brave" : null;
+
+async function webSearch({ query }) {
+  const fmt = (items) => items.slice(0, 6)
+    .map((r) => `- ${r.title}\n  ${r.url}\n  ${htmlToText(r.snippet ?? "")}`)
+    .join("\n") || "No results.";
+
+  if (SEARCH === "tavily") {
+    const res = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json",
+                 Authorization: `Bearer ${process.env.TAVILY_API_KEY}` },
+      body: JSON.stringify({ query, max_results: 6 }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return `Search failed: HTTP ${res.status}`;
+    const j = await res.json();
+    return fmt(j.results.map((r) => ({ title: r.title, url: r.url, snippet: r.content })));
+  }
+
+  const res = await fetch(
+    "https://api.search.brave.com/res/v1/web/search?count=6&q=" + encodeURIComponent(query),
+    { headers: { Accept: "application/json",
+                 "X-Subscription-Token": process.env.BRAVE_API_KEY },
+      signal: AbortSignal.timeout(20000) }
+  );
+  if (!res.ok) return `Search failed: HTTP ${res.status}`;
+  const j = await res.json();
+  return fmt((j.web?.results ?? []).map((r) => ({ title: r.title, url: r.url, snippet: r.description })));
+}
+
+async function fetchUrl({ url }) {
+  const res = await fetch(url, {
+    headers: { "User-Agent": UA },
+    redirect: "follow",
+    signal: AbortSignal.timeout(20000),
+  });
+  const type = res.headers.get("content-type") ?? "";
+  const body = await res.text();
+  const text = type.includes("html") ? htmlToText(body) : body;
+  return `[${res.status}] ${url}\n` + text.slice(0, PAGE_CHARS) +
+    (text.length > PAGE_CHARS ? "\n…[truncated]" : "");
+}
+
+const impl = { web_search: webSearch, fetch_url: fetchUrl };
+
+// ----------------------------------------------------------------- loop ----
+const messages = [
+  {
+    role: "system",
+    content:
+      `Today is ${new Date().toISOString().slice(0, 10)}. ` +
+      (noTools
+        ? "Answer concisely."
+        : (SEARCH ? "You can search the web and fetch pages. " : "You can fetch web pages by URL. ") +
+          "Use them when the answer depends on current or specific facts, " +
+          "then answer concisely and cite URLs."),
+  },
+  { role: "user", content: question },
+];
+
+for (let step = 0; step < MAX_STEPS; step++) {
+  const res = await fetch(`${BASE}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: MODEL,
+      messages,
+      ...(noTools ? {} : {
+        tools: SEARCH ? tools : tools.filter((t) => t.function.name !== "web_search"),
+        tool_choice: "auto",
+      }),
+      max_tokens: 2048,
+    }),
+  }).catch((e) => {
+    console.error(`can't reach ${BASE} — is the SSH tunnel up?\n${e.cause?.code ?? e.message}`);
+    process.exit(1);
+  });
+  if (!res.ok) {
+    console.error(`HTTP ${res.status}: ${await res.text()}`);
+    process.exit(1);
+  }
+  const body = await res.json();
+  const msg = body.choices[0].message;
+  if (trace) {
+    const u = body.usage ?? {};
+    dim(`[round ${step + 1}] sent ${messages.length} messages = ${u.prompt_tokens} prompt tokens` +
+        ` → got ${u.completion_tokens} tokens, finish=${body.choices[0].finish_reason}, ` +
+        (msg.tool_calls?.length ? `${msg.tool_calls.length} tool call(s)` : "final answer"));
+  }
+
+  if (!msg.tool_calls?.length) {
+    console.log((msg.content ?? "").trim());
+    process.exit(0);
+  }
+
+  // Keep the assistant turn (without reasoning) so the model sees its own calls.
+  messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: msg.tool_calls });
+
+  for (const call of msg.tool_calls) {
+    const { name, arguments: raw } = call.function;
+    let result;
+    try {
+      const args = JSON.parse(raw || "{}");
+      dim(`→ ${name}(${JSON.stringify(args)})`);
+      result = impl[name] ? await impl[name](args) : `Unknown tool: ${name}`;
+    } catch (e) {
+      result = `Tool error: ${e.message}`;
+    }
+    if (trace) dim(`  ← ${result.length} chars back: ${JSON.stringify(result.slice(0, 80))}…`);
+    messages.push({ role: "tool", tool_call_id: call.id, content: result });
+  }
+}
+
+console.error(`Stopped after ${MAX_STEPS} tool rounds without a final answer.`);
+process.exit(2);

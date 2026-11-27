@@ -1,2 +1,2 @@
 date,provider,instance,gpu,hours,rate_usd_hr,total_usd,lab,notes
-2026-11-27,RunPod,1x H100 SXM (secure cloud),H100 SXM 80GB,2.7,4.40,11.80,lab04,"estimated (billing lags 1h; $9.52 at last check). baseline c32 + sweep 1-128 @ max-num-seqs 64; KV wall + prefix caching not run"
+2026-11-27,RunPod,1x H100 SXM (secure cloud),H100 SXM 80GB,3.13,4.40,13.80,lab04,"from billing explorer ($13.76 GPU + $0.04 disk). baseline c32 + sweep 1-128 @ max-num-seqs 64; KV wall + prefix caching skipped"
