@@ -43,6 +43,11 @@ if (!rows.length) {
 }
 
 const base = rows.find((r) => r.name === baseName) ?? rows[0];
+
+// A delta only means something against a control with the SAME prompt and load.
+const CONTROL_FOR = { ngram_code: "code_baseline", chunked_prefill: "long_baseline" };
+const CONTROLS = new Set([base.name, ...Object.values(CONTROL_FOR)]);
+const NO_DELTA = new Set(["kv_wall"]); // different load on purpose: read its server peaks instead
 const f1 = (x) => (x === null || x === undefined ? "—" : x.toFixed(1));
 const pct = (now, was) =>
   now == null || was == null || !was ? "   —  " :
@@ -63,12 +68,15 @@ for (const r of rows) {
 console.log("  " + line);
 console.log("  " + "Δ vs control".padEnd(W) + "");
 for (const r of rows) {
-  if (r.name === base.name) continue;
+  if (CONTROLS.has(r.name) || NO_DELTA.has(r.name)) continue;
+  const c = rows.find((x) => x.name === CONTROL_FOR[r.name]) ?? base;
   console.log("  " + ("  " + r.name).padEnd(W) +
-    [pct(r.ttft50, base.ttft50), pct(r.ttft95, base.ttft95), pct(r.itl50, base.itl50),
-     pct(r.tps50, base.tps50), pct(r.total, base.total)]
-      .map((v) => v.padStart(11)).join(""));
+    [pct(r.ttft50, c.ttft50), pct(r.ttft95, c.ttft95), pct(r.itl50, c.itl50),
+     pct(r.tps50, c.tps50), pct(r.total, c.total)]
+      .map((v) => v.padStart(11)).join("") + `   vs ${c.name}`);
 }
+if (rows.some((r) => NO_DELTA.has(r.name)))
+  console.log("  " + "  kv_wall".padEnd(W) + "  no delta: read running / waiting / KV peaks in logs/kv_wall.watch.txt");
 
 console.log(`
   READING IT
@@ -82,7 +90,7 @@ console.log(`
     prefix_cache     big TTFT win, no ITL change. It skips prefill, not decode.
     ngram_code       ITL/TPS win, TTFT unchanged. Speculation cannot touch prefill.
     ngram_prose      close to nothing. That contrast IS the finding (5.2.4).
-    chunked_prefill  helps TTFT p95 under mixed load, not p50 on its own.
+    chunked_prefill  smaller chunks: TTFT p50 a bit worse, ITL steadier for everyone else.
 
   Any technique whose delta lands in the wrong column is telling you something
   about your configuration, not about the technique.

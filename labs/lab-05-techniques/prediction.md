@@ -1,7 +1,9 @@
 # Lab 05 — predictions
 
 **Fill this in and commit it BEFORE renting the GPU.** Once it's committed you can't move the
-goalposts. Every delta is measured against the `baseline` config in `run-ab.sh`.
+goalposts. Each delta is measured against the control with the same prompt: `baseline` (short prompt),
+`code_baseline` (for `ngram_code`) or `long_baseline` (for `chunked_prefill`). Qwen3's thinking is
+off in every run.
 
 Date: 22/12/2026 · Model: `Qwen/Qwen3-8B` · GPU: H100 SXM 80GB · baseline precision: bf16 · context: 4096
 · concurrency: 32 · price used: $4.40/hr 
@@ -28,9 +30,9 @@ n-gram on code: ITL win, **zero** TTFT change · n-gram on prose: ≈ nothing.
 |---|---|---|---|---|---|
 | `fp8` | −20% | +30% | +40% | 0% | Weight quantization carries little risk to model precision, which is what's applied here. I expect better performance and not much degradation in quality. TTFT improves less than TPS: with a ~35-token prompt, most of TTFT at 32 users is waiting for a slot in the next step, not maths. |
 | `prefix_cache` | −5% | 0% | 0% | 0% (lossless) | Prefix caching only skips prefill, so decode speed (TPS) doesn't change. The prompt is only ~35 tokens, so there's very little prefill to skip: high hit rate, small TTFT gain. No drop in output quality. |
-| `ngram_code` | 0% | +30% | +30% | 0% (lossless) | No change in TTFT, but good gains in TPS, because the output repeats the input (code editing, autocomplete). Assumes Qwen3's thinking is off; with thinking on, the first 200 tokens are prose and the gain is ≈ 0. |
+| `ngram_code` | 0% | +30% | +30% | 0% (lossless) | No change in TTFT, but good gains in TPS, because the output repeats the input (code editing, autocomplete). Measured against `code_baseline` (same code prompt), with thinking off so the output is the code itself. |
 | `ngram_prose` | 0% | −5% | −5% | 0% (lossless) | Prose rarely repeats the prompt word for word, so most drafted tokens get rejected. The drafting and checking still cost a little, so it should be slightly slower than baseline. |
-| `chunked_prefill` | +200% (~400 ms) | −25% | −25% | 0% (lossless) | Not a fair A/B: this config also switches to the ~2,900-token `long.txt` prompt, and vLLM V1 already chunks prefill by default. So the change is the long prompt, not chunking: each request has ~12× more prefill, and every decode step reads a bigger KV cache. |
+| `chunked_prefill` | +20% | +5% | 0% | 0% (lossless) | Against `long_baseline` (same 3,161-token prompt). vLLM V1 always chunks; this run shrinks the chunk to 2,048 tokens, so each prompt takes two steps instead of one. Its own first token comes a bit later, but decode steps for everyone else carry less prefill, so per-user speed is a little steadier. Total throughput about the same. |
 
 ## 2 · Prefix caching
 
@@ -44,22 +46,22 @@ prompt is so short, the prefill saved is tiny. Expect a high hit rate but a smal
 
 ## 3 · The KV wall (`kv_wall`: `--max-num-seqs 256`, long prompt, 600 output tokens)
 
-Each sequence is ~2,900 prompt + 600 output ≈ 3,500 tokens. vLLM said 397,312 tokens of KV cache,
-so 397,312 ÷ 3,500 ≈ **113 sequences** fit.
+Run at 128 users. Each sequence is 3,161 prompt + 600 output ≈ 3,761 tokens. vLLM said 397,312
+tokens of KV cache, so 397,312 ÷ 3,761 ≈ **105 sequences** fit.
 
 | | Prediction |
 |---|---|
-| `running` will plateau at about | 32 at the script's default `CONC=32` · ~113 if swept to 128+ |
-| peak KV cache usage | ~28% at c32 · ~95–100% if swept (then preemption) |
-| `waiting` starts climbing at concurrency | never at c32 · ~113 if swept |
+| `running` will plateau at about | 105 requests |
+| peak KV cache usage | ~98% (then vLLM preempts) |
+| peak `waiting` at 128 users | ~23 requests |
 
 ## 4 · Cost
 
 | | Prediction |
 |---|---|
 | hourly rate I'll actually pay | $4.40/hr |
-| GPU hours for the session | 2.5 h (script says 1–1.5 h for the 7 configs; Lab 04 took 3.13 h with setup and mistakes) |
-| total spend | $11.00 |
+| GPU hours for the session | 2.75 h (script says 1.3–1.8 h for the 9 configs; Lab 04 took 3.13 h with setup and mistakes) |
+| total spend | $12.10 |
 | $/M tokens, baseline | $0.34 ($4.40 ÷ (3,627 tok/s × 3,600 s)) |
 | $/M tokens, best config | $0.24 (config: fp8, +40% total TPS) |
 
@@ -74,8 +76,9 @@ so 397,312 ÷ 3,500 ≈ **113 sequences** fit.
 | prefix_cache perceived TPS change | 0% | | | |
 | ngram_code perceived TPS change | +30% | | | |
 | ngram_prose perceived TPS change | −5% | | | |
-| chunked_prefill TTFT change | +200% | | | |
+| chunked_prefill TTFT change | +20% | | | |
 | prefix hit rate | 85% | | | |
-| kv_wall `running` plateau | 32 (c32) | | | |
-| kv_wall peak KV | ~28% (c32) | | | |
+| kv_wall `running` plateau | 105 | | | |
+| kv_wall peak KV | ~98% | | | |
+| kv_wall peak `waiting` | ~23 | | | |
 | $/M tokens, best config | $0.24 (fp8) | | | |

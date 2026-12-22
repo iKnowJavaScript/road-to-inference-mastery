@@ -56,6 +56,11 @@ function parseArgs(argv) {
     // publish, because a 20-second gap hides in this decision.
     reasoning: "on",           // "off" sends reasoning:{effort:"none"}
     "count-reasoning": "no",   // "yes" counts thinking tokens toward TTFT/ITL
+
+    // Extra JSON merged into every request body, for server-specific knobs.
+    // vLLM ignores `reasoning` above; to stop Qwen3 thinking on vLLM use
+    //   --extra-body '{"chat_template_kwargs":{"enable_thinking":false}}'
+    "extra-body": null,
   };
   const alias = { n: "requests", c: "concurrency" };
 
@@ -227,6 +232,7 @@ async function runLoad(opts, concurrency) {
     // Ask the provider not to think. Only honoured by providers that allow it —
     // some models reason unconditionally.
     ...(opts.reasoning === "off" ? { reasoning: { effort: "none", exclude: true } } : {}),
+    ...(opts["extra-body"] ? JSON.parse(opts["extra-body"]) : {}),
   };
 
   // Warm-up: keep TLS/connection setup out of request #1's numbers.

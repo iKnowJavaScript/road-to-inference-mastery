@@ -81,9 +81,15 @@ Then, from `labs/lab-05-techniques/`:
 RATE_USD_HR=4.40 ./run-ab.sh
 ```
 
-That's it. It launches vLLM per config, waits for `/health`, runs 400 requests at concurrency 32,
-saves JSON, scrapes the server counters, tears down, and moves on. **~8–12 minutes per config**,
-seven configs, then it prints the comparison table.
+That's it. It launches vLLM per config, waits for `/health`, runs 400 requests at concurrency 32
+(128 for `kv_wall`) with Qwen3's thinking turned off, records the server's peaks with
+`watch-metrics.mjs` while the load runs, tears down, and moves on. **~8–12 minutes per config**,
+nine configs, then it prints the comparison table.
+
+Each technique is compared against a control that sends the **same prompt**, or the delta measures
+the prompt instead of the technique: `ngram_code` against `code_baseline`, `chunked_prefill`
+against `long_baseline`, the rest against `baseline`. `kv_wall` has no delta; read its peaks in
+`logs/kv_wall.watch.txt`.
 
 Watch the first config come up, confirm it works, then leave it.
 
@@ -139,8 +145,9 @@ used, and your requests were ~250 tokens. The `kv_wall` config fixes both: `--ma
 a **3,161-token** prompt (`prompts/long.txt`, sized to leave room for 600 output tokens inside
 `--max-model-len 4096`).
 
-Run `watch-metrics.mjs` from Lab 04 alongside it and look for **`waiting` climbing while `running`
-plateaus.** Lab 03 predicted ~97–105 sequences. vLLM told you 397,312 cached tokens ÷ 4,096 ≈ 97.
+`run-ab.sh` runs it at **128 users** and records `watch-metrics.mjs` alongside it. Look for
+**`waiting` climbing while `running` plateaus.** At ~3,761 tokens per finished sequence,
+397,312 ÷ 3,761 ≈ 105 fit. Lab 03 predicted ~97–105 sequences. vLLM told you 397,312 cached tokens ÷ 4,096 ≈ 97.
 Now find out whether the scheduler agrees.
 
 ## Also owed, and nearly free

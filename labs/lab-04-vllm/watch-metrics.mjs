@@ -179,6 +179,8 @@ function summary() {
 }
 
 process.on("SIGINT", () => { stopping = true; });
+// SIGTERM too: scripts that run this in the background stop it with `kill`
+process.on("SIGTERM", () => { stopping = true; });
 
 (async () => {
   console.log(`polling ${URL_BASE}/metrics every ${INTERVAL}ms — Ctrl-C for the summary`);
