@@ -1,114 +1,105 @@
 # Start here
 
-**You only need this one file.** It gets rewritten each stage. Everything else opens when this says so.
+**You only need this one file.** Rewritten each stage. Everything else opens when this says so.
 
 ---
 
-## Stage 3 — Ch 4 (Software) read · Lab 04 is the first one that costs money
+## Running alongside, 7 Dec – 30 Jan: AI Safety Context Accelerator
 
-| Open it | When | What it is |
+**`ai-safety/context-accelerator-plan.md`** has the 8-week plan. The course comes first; Lab 05 runs in
+course week 1, and Lab 06 (a trusted monitor) is the bridge between the two tracks.
+
+---
+
+## Ch 5 read · Lab 05 is one scripted GPU session
+
+| Open it | When | What |
 |---|---|---|
-| **`notes/ch04-software.md`** | now | The chapter, plus the one sentence in it that explains why the whole inference-engine industry exists |
-| **`labs/lab-04-vllm/prediction.md`** | **before renting anything** | Predictions from Labs 02–03. Commit it, then you can't move the goalposts |
-| **`labs/lab-04-vllm/README.md`** | then | The runbook: rent, serve, measure both sides, destroy |
-| `labs/lab-03-spec-sheet/README.md` | if its assignments are still open | Especially #7, the H200 bet — it's carried into `prediction.md` now |
+| **`notes/ch05-techniques.md`** | now | The five techniques, plus why your Lab 04 prefix-cache read 0.0% and what your cost miss really was |
+| **`labs/lab-05-techniques/README.md`** | before launching | Runbook. The pre-flight is $0 and saves GPU-minutes |
+| `labs/lab-05-techniques/prediction.md` | before launching | Predict each technique's delta before you measure it |
 
-### 1 · Read `notes/ch04-software.md` — *35 min*
+### 1 · Read the note — *40 min*
 
-Three things past the book:
+Three things in it you can act on immediately:
 
-- **`torch.compile` can't fuse plugin kernels.** The book says it in passing. Follow it through and
-  it's the structural reason vLLM, SGLang and TensorRT-LLM exist at all: the best LLM kernels are
-  handwritten plugins, PyTorch can't optimise across them, so somebody has to hand-assemble the
-  combination.
-- **Kernel fusion, FlashAttention and arithmetic intensity are one idea at three zoom levels.** All
-  three are "don't make a memory round trip you don't need." FlashAttention is just fusion taken to
-  the limit on the operation where it pays most.
-- **The engine comparison table is Chapter 1's constraint principle as a product landscape.** vLLM
-  accepts anything and performs well; TensorRT-LLM accepts less and performs best. Not an accident
-  of effort — the same tradeoff you've tracked since Chapter 1.
+- **Your 0.0% prefix cache hit rate has three candidate causes**, in likelihood order, each ruled out
+  by one `curl`. Chapter 5.3.1 also gives the rule that makes or breaks the technique: caching runs
+  from the start of the sequence to the **first differing token**, so novel tokens go **last**.
+- **Speculation needs the idle compute you measured.** You were memory-bound to batch 64 with compute
+  sitting spare — that's exactly what speculation converts into tokens. And it's why it must be
+  disabled at high batch: the two techniques fight.
+- **Your cost miss decomposes.** Predicted $0.174/M, measured $0.323/M. Swap in the price you
+  actually paid and the prediction becomes $0.264 — so **60% of the miss was stale pricing, not a bad
+  performance model.** Your throughput estimate was within 22%. I've updated `prices.json` to
+  distinguish *observed* from *listed* rates, because the $2.90 you predicted against wasn't payable
+  from Lagos.
 
-Plus a naming trap worth knowing before you read any tutorial: TensorRT-LLM **V0** is a TensorRT
-plugin, **V1** is standalone PyTorch with no TensorRT in it at all.
+Sections 5.4 and 5.5 — parallelism and disaggregation — are **read, don't run**. You're three orders
+of magnitude below the traffic that justifies disaggregation, and knowing that is the senior answer.
+The note gives you the interview-ready version: TP for latency in a node, EP for throughput and
+across nodes, PP only when forced, and the reason is always the interconnect.
 
-### 2 · Fill in `prediction.md` — *20 min, $0*
-
-**Do this before the instance exists.** Every number comes from Labs 02 and 03, which are free.
-Then commit it. A measurement against a recorded prediction is worth several times a blind one, and
-if you measure first you'll rationalise whatever you see.
-
-### 3 · Lab 04 — *2–3 hours, ~$6–10*
+### 2 · Lab 05 — *one session, ~$7–11*
 
 ```bash
-vllm serve Qwen/Qwen3-8B --max-model-len 4096 --max-num-seqs 64 --port 8000
+RATE_USD_HR=4.40 ./run-ab.sh
 ```
 
-Deliberately the model you already measured at **21 tok/s** through OpenRouter. Now it's yours.
+Launches vLLM per config, waits for `/health`, runs 400 requests at concurrency 32, saves the JSON,
+scrapes the server counters, tears down, next. ~8–12 min each, seven configs, then a comparison
+table. **Watch the first one come up, then walk away.**
 
-The new tool is `watch-metrics.mjs`, which polls vLLM's `/metrics` while your Lab 01 harness runs.
-That gives you three numbers a client can never see:
+It folds in both Chapter 4 debts: the `prefix_cache` config settles the 0.0% mystery, and `kv_wall`
+finally hits the wall — `--max-num-seqs 256` plus a 3,161-token prompt, since your Lab 04 requests
+were ~250 tokens, which is why peak KV read 4.1%.
 
-- **`waiting`** — requests queued. **This finally separates queue time from compute time** — the
-  ambiguity that made the OpenRouter run read as 19 seconds of TTFT.
-- **`running`** — how many are actually in the batch.
-- **`KV %`** — cache utilisation. **This is Lab 03's wall under test.** Watch for `waiting` climbing
-  while `running` plateaus.
+**Do the $0 pre-flight first.** Dry-run `vllm serve --help | grep -E 'speculative|prefix-caching'`
+and fix any flag that drifted in your version — `--speculative-config` especially. A failed launch
+still bills you.
 
-Experiments 2 and 3 in the README are the ones that matter. Experiment 2 tests whether the KV cache
-wall really arrives where the arithmetic said it would.
+**The quality check is not optional.** FP8 is the only lossy technique in the chapter; a speed number
+without a quality number isn't a result. `quality-check.mjs` is eight prompts at temperature 0 and a
+`diff`.
 
-**Cost discipline:** decide every experiment before you launch. The GPU is only for things that need
-the GPU — write scripts and read output with the pod terminated. Then **terminate, not stop**, and
-log the hours in `benchmarks/spend.csv`. A forgotten H100 is $70 a day.
+### 3 · Write it up
 
-### 4 · Write it up
-
-**"I rented an H100 to find out what a shared API was hiding."** Prediction made in public,
-measurement that tests it, and the OpenRouter number as a foil. Whether you were right matters far
-less than that you called it first.
+**"Every vLLM optimization, measured on one GPU."** The most portfolio-valuable thing in the plan:
+real deltas, a quality check, hardware you paid for, predictions committed first. Lead with the
+table and **include the row that didn't help** — n-gram on prose — because that's what proves you
+measured rather than copied.
 
 ---
 
-## Then: Chapter 5
+## One housekeeping thing, your call
 
-The techniques chapter — quantization, speculative decoding, KV cache re-use, parallelism,
-disaggregation. All five are things you can now *switch on and measure* on a server you control,
-which is why Chapter 4 came first. Say the word when you've read it.
+The repo is public and you deliberately took your name out of the README. But every commit is
+authored `Victor Omolayo <hibgliandco@gmail.com>`, and one older commit uses a different personal
+address. Git author fields are visible on every commit page on GitHub.
+
+If the README removal was a privacy decision, the author field undoes it. Options: set a
+GitHub-provided noreply address for future commits, or rewrite history with `git filter-repo` (safe
+here — you're the only contributor). If you already knew and don't mind, ignore this.
 
 ---
 
 ## Still open
 
-- [ ] Lab 03 assignments (the H200 bet now lives in `prediction.md`)
+- [ ] Fill in `labs/lab-05-techniques/prediction.md` and commit it
 - [ ] The `TODO` in `bench.mjs` — percentage-under-target TTFT
-- [ ] A non-reasoning baseline run (`gpt-4o-mini` came back `n=0`)
-- [ ] Posts: "TPS is not one number" · "The number that explains LLM serving is 295" ·
-      "The fastest GPU is rarely the cheapest". Three owed — one post with three sections counts.
-
----
-
-## Things worth knowing
-
-**Read the chapter before my note, always.** The notes assume you've just read it and go past it.
-
-**Don't look up unknown terms mid-chapter.** Kiely usually defines them a few pages later; Appendix A
-has all of them. Underline and move on.
-
-**The labs are the course.** Reading is ~90 minutes a stage. Understanding comes from the terminal.
-
-**Tell me when something is too dense, too thin, or uses a word I haven't been given.** That feedback
-has improved every note — and your "what's fp8" question caught a real bug in Lab 02.
+- [ ] The network tax: bench from the pod vs from Lagos (one extra run, nearly free)
+- [ ] `.DS_Store` is untracked and not ignored — one line in `.gitignore`
 
 ---
 
 ## Where you are
 
-- [x] **Ch 0–1** · Lab 01 — latency harness. Skew, per-metric sample size, the concurrency trade
-      priced at 5.1×, and the reasoning-model TTFT bug.
-- [x] **Ch 2–3** · Labs 02–03 — roofline, batch-296, FlashAttention's 33× swing, $/M tokens,
-      and the KV cache wall at ~35% of the batch you need.
-- [ ] **Ch 4–5** · Labs 04–05 — **first GPU spend** ← you are here
+- [x] **Ch 0–1** · Lab 01 — skew, per-metric sample size, the 5.1× cost dial, the reasoning-token bug
+- [x] **Ch 2–3** · Labs 02–03 — roofline, batch-296, FlashAttention's 33×, $/M tokens, the KV wall
+- [x] **Ch 4** · Lab 04 — first GPU session. 149 tok/s at batch 1 (73% of ceiling), 40× throughput
+      for −18% per-user latency, 91% of TTFT was queue at 128 users, $13.80 spent
+- [ ] **Ch 5** · Lab 05 ← you are here
 - [ ] **Ch 6–7** · Labs 06–07
-- [ ] Capstone
+- [ ] Capstone — AWS EKS + Terraform, per your hiring plan
 
 No dates. The order is what matters.

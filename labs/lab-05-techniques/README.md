@@ -1,0 +1,180 @@
+# Lab 05 — the technique A/B
+
+**Chapter:** 5 · **GPU required: YES** · **Cost: ~$7–11** (1.5–2.5 GPU-hours) · **One session**
+
+Lab 04 cost $13.80 and you skipped a second session to save money. So this lab is **one script you
+launch and walk away from.** Your thinking time is the most expensive thing on the clock.
+
+It also clears the Chapter 4 debts — prefix caching, the KV wall, `vllm bench serve` — because
+they're the same GPU-hour.
+
+---
+
+## What gets tested, and what deliberately doesn't
+
+| Technique | Runnable on 1× H100? | |
+|---|---|---|
+| FP8 quantization (5.1) | **yes** | the only lossy one |
+| Prefix caching (5.3.1) | **yes** | the Ch 4 debt |
+| N-gram speculation (5.2.4) | **yes** | no draft model needed |
+| Chunked prefill (5.3.4) | **yes** | |
+| KV wall (5.3.2) | **yes** | the other Ch 4 debt |
+| Tensor Parallelism (5.4.1) | no — needs 2+ GPUs | read it |
+| Expert Parallelism (5.4.2) | no — needs an MoE and 8 GPUs | read it |
+| Disaggregation (5.5) | no — needs separate engines | read it |
+
+**Not running the last three is the correct call, not a shortfall.** Chapter 5's own rule: the more
+traffic you have, the more optimizations you can afford. At 10M tokens/day on an 8B model,
+disaggregation would be money set on fire — the book's threshold is 100M–1B tokens/day on a ≥100B
+model. Knowing *why you don't need it* is the senior answer in an interview.
+
+---
+
+## Before you launch — $0, 20 minutes
+
+**1. Dry-run the flags.** Flag names drift between vLLM versions and a failed launch still bills you.
+On any machine with vLLM installed, or on the pod in its first minute:
+
+```bash
+vllm serve --help | grep -E 'speculative|prefix-caching|chunked-prefill|quantization'
+```
+
+Fix anything in `run-ab.sh`'s `CONFIGS` block that doesn't match your version. **Especially
+`--speculative-config`** — its schema has changed more than once.
+
+**2. Predict.** Fill in [`prediction.md`](prediction.md) in this folder and commit it. The book's numbers to bet against:
+
+| | Prediction to beat |
+|---|---|
+| FP8 | **30–50%**, not 2× (5.1) |
+| Prefix caching | large TTFT win, **zero** ITL change |
+| N-gram on code | ITL win, **zero** TTFT change |
+| N-gram on prose | ≈ nothing — and that contrast is the finding |
+
+**3. Re-check the price.** Lab 04 taught you this the hard way: you predicted $0.174/M and measured
+$0.323/M, and **60% of that miss was stale pricing** ($2.90 listed vs $4.40 paid), not performance.
+Put today's real rate in `prices.json` before you predict anything.
+
+---
+
+## The session
+
+Gotchas from Lab 04, already solved — follow them:
+
+```bash
+# RunPod: PyTorch template (NOT "vLLM Latest" — it runs the server as PID 1 on a
+# moving :latest tag). Container disk 100 GB. SSH key added in Settings BEFORE deploy.
+nvidia-smi                      # confirm SXM: HBM3, 700 W cap
+
+pip install uv
+uv venv /root/venv --python 3.12
+source /root/venv/bin/activate
+uv pip install vllm             # bare pip fails on apt-installed PyJWT
+
+apt install -y nodejs           # v18.19 on Ubuntu 24.04, which is enough
+tmux new -s lab05               # everything inside tmux
+```
+
+Then, from `labs/lab-05-techniques/`:
+
+```bash
+RATE_USD_HR=4.40 ./run-ab.sh
+```
+
+That's it. It launches vLLM per config, waits for `/health`, runs 400 requests at concurrency 32,
+saves JSON, scrapes the server counters, tears down, and moves on. **~8–12 minutes per config**,
+seven configs, then it prints the comparison table.
+
+Watch the first config come up, confirm it works, then leave it.
+
+### Partial runs
+
+```bash
+./run-ab.sh baseline fp8                  # just these two
+N=200 CONC=64 ./run-ab.sh prefix_cache    # override the load
+node compare.mjs lab05- --base baseline   # re-tabulate any time, $0
+```
+
+---
+
+## The quality check — mandatory, and it's the point
+
+FP8 is the only lossy technique in the chapter. **A speed number without a quality number is not a
+result.** Two runs, two files, one `diff`:
+
+```bash
+# with the bf16 server up
+node quality-check.mjs --base-url http://127.0.0.1:8000/v1 --model Qwen/Qwen3-8B --out q-bf16.txt
+# restart with --quantization fp8, then
+node quality-check.mjs --base-url http://127.0.0.1:8000/v1 --model Qwen/Qwen3-8B --out q-fp8.txt
+
+diff q-bf16.txt q-fp8.txt && echo "IDENTICAL"
+```
+
+Eight prompts at temperature 0, chosen to hit the failure modes quantization is known for:
+arithmetic (precision compounds), long-range reference (attention), exact recall (dynamic range on
+outliers), code structure, and a false-premise question (calibration).
+
+**Identical output is strong evidence.** Divergence is **not** proof of damage — greedy sampling is
+only deterministic in theory and kernel non-determinism is real. It's a signal to go run perplexity
+or a real eval, which is what 5.1.3 actually asks for. Either way, record what you saw.
+
+---
+
+## The two Chapter 4 debts
+
+**Prefix caching, finally.** You logged 0.0% hit rate for a whole session while sending the same
+prompt every request. Rule it out in this order, one `curl` each:
+
+```bash
+curl -s 127.0.0.1:8000/metrics | grep prefix      # 1. metric names (you fixed _total)
+grep -i 'prefix\|cache' logs/prefix_cache.log     # 2. is it actually enabled?
+```
+
+Third possibility: vLLM caches in **16-token blocks**, so a short prompt yields few complete blocks
+and a real-but-small hit rate. Not zero, though. Expect near-100% with an identical prompt.
+
+**The KV wall.** Lab 04 read peak KV at **4.1%** because paged KV allocates only the tokens actually
+used, and your requests were ~250 tokens. The `kv_wall` config fixes both: `--max-num-seqs 256` and
+a **3,161-token** prompt (`prompts/long.txt`, sized to leave room for 600 output tokens inside
+`--max-model-len 4096`).
+
+Run `watch-metrics.mjs` from Lab 04 alongside it and look for **`waiting` climbing while `running`
+plateaus.** Lab 03 predicted ~97–105 sequences. vLLM told you 397,312 cached tokens ÷ 4,096 ≈ 97.
+Now find out whether the scheduler agrees.
+
+## Also owed, and nearly free
+
+```bash
+# reconcile against the standard tool (4.5.1)
+vllm bench serve --model Qwen/Qwen3-8B --host 127.0.0.1 --port 8000 \
+  --num-prompts 200 --request-rate 8
+```
+
+It won't match your harness. **Explaining each discrepancy is the exercise** — different TTFT
+definition? token counting? `--request-rate` (open loop) versus your fixed concurrency (closed loop)?
+That last one is a real and commonly-missed distinction.
+
+**The network tax:** run the harness once from the pod and once from your laptop in Lagos. The
+difference is pure transatlantic round trip, and it's Chapter 1.4.2's inference-vs-end-to-end
+distinction with a number on it. Costs one extra bench run.
+
+---
+
+## Tear down
+
+```bash
+scp -r benchmarks/lab05-*.json logs/ q-*.txt  you@laptop:...   # FIRST
+```
+
+Then **terminate** the pod, not stop. Log the hours in `benchmarks/spend.csv` with a note on what
+you actually got for the money.
+
+## Write it up
+
+**"Every vLLM optimization, measured on one GPU."** This is the most portfolio-valuable artifact in
+the whole plan: real deltas with a quality check, on hardware you paid for, against predictions you
+committed first. Most posts on this topic reproduce vendor claims.
+
+Lead with the table. Include the technique that **didn't** help — n-gram on prose — because that's
+the row that proves you measured rather than copied.

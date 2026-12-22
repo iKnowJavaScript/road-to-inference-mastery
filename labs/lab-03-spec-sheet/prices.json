@@ -1,24 +1,59 @@
 {
   "_comment": [
-    "On-demand per-GPU-hour prices. THESE ROT. Re-check before you spend anything.",
-    "Cheapest secure on-demand observed, excluding spot and peer-to-peer marketplaces.",
-    "Sourced from gpuperhour.com on the date below. Your job: verify against the providers",
-    "you can actually sign up for and pay, and add rows for AWS so you can see the premium."
+    "On-demand per-GPU-hour prices. THESE ROT, and Lab 04 proved what that costs:",
+    "predicted $0.174/M vs measured $0.323/M, and 60% of that miss was the price,",
+    "not the performance. Re-check before every paid session.",
+    "'observed' rows are rates actually paid, from the billing explorer -- trust those",
+    "over any aggregator. 'listed' rows are cheapest-secure-on-demand from the source below."
   ],
   "as_of": "2026-10-19",
   "source": "https://gpuperhour.com/",
   "prices_usd_per_gpu_hour": {
-    "a100_sxm":  { "price": 1.05, "provider": "Vast.ai" },
-    "l40s":      { "price": 0.97, "provider": "Massed Compute" },
-    "h100_pcie": { "price": 2.50, "provider": "Hyperstack" },
-    "h100_sxm":  { "price": 2.90, "provider": "Ori" },
-    "h200_sxm":  { "price": 5.29, "provider": "RunPod" },
-    "b200_sxm":  { "price": 8.79, "provider": "Lyceum" }
+    "a100_sxm": {
+      "price": 1.05,
+      "provider": "Vast.ai",
+      "basis": "listed"
+    },
+    "l40s": {
+      "price": 0.97,
+      "provider": "Massed Compute",
+      "basis": "listed"
+    },
+    "h100_pcie": {
+      "price": 2.5,
+      "provider": "Hyperstack",
+      "basis": "listed"
+    },
+    "h100_sxm": {
+      "price": 4.4,
+      "provider": "RunPod (secure cloud)",
+      "basis": "observed",
+      "observed_on": "2026-11-27",
+      "lab": "lab04",
+      "note": "billed rate on an account payable from Nigeria. The $2.90 Ori listing was not reachable."
+    },
+    "h200_sxm": {
+      "price": 5.29,
+      "provider": "RunPod",
+      "basis": "listed"
+    },
+    "b200_sxm": {
+      "price": 8.79,
+      "provider": "Lyceum",
+      "basis": "listed"
+    },
+    "h100_sxm_listed": {
+      "price": 2.9,
+      "provider": "Ori",
+      "basis": "listed",
+      "listed_on": "2026-10-19",
+      "note": "kept for comparison: the gap between listed and payable is 52%."
+    }
   },
   "_todo": [
-    "Add l4 — not listed on the source page.",
-    "Add b300_sxm — not listed on the source page.",
-    "Add AWS p5/p5e/g6e on-demand so the hyperscaler premium is visible in the table.",
-    "Note which of these you can actually create an account on and pay from Nigeria."
+    "Add AWS p5/g6e on-demand so the hyperscaler premium is visible.",
+    "Mark which providers are actually payable from Nigeria -- that is a real constraint",
+    "and it belongs in the table, not in your head.",
+    "Replace each 'listed' row with an 'observed' one as you actually rent it."
   ]
 }
