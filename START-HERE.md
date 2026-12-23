@@ -98,8 +98,9 @@ here — you're the only contributor). If you already knew and don't mind, ignor
 - [x] **Ch 2–3** · Labs 02–03 — roofline, batch-296, FlashAttention's 33×, $/M tokens, the KV wall
 - [x] **Ch 4** · Lab 04 — first GPU session. 149 tok/s at batch 1 (73% of ceiling), 40× throughput
       for −18% per-user latency, 91% of TTFT was queue at 128 users, $13.80 spent
-- [ ] **Ch 5** · Lab 05 ← you are here
-- [ ] **Ch 6–7** · Labs 06–07
+- [x] **Ch 5** · Lab 05 — FP8 +42%, n-gram speculation +65% on code / −11% on prose, prefix cache 0
+      hits (64-token blocks), chunks ≠ tokens bench fix, TTFT is noise at this scale, $3.19 spent
+- [ ] **Ch 6–7** · Labs 06–07 ← next
 - [ ] Capstone — AWS EKS + Terraform, per your hiring plan
 
 No dates. The order is what matters.

@@ -190,6 +190,9 @@ you actually got for the money.
 
 ## Write it up
 
+Published: [I tested 5 inference techniques on one H100. My own benchmark got the best one backwards.](https://dev.to/kingkonsole/i-tested-5-inference-techniques-on-one-h100-my-own-benchmark-got-the-best-one-backwards-3o2m)
+
+
 **"Every vLLM optimization, measured on one GPU."** This is the most portfolio-valuable artifact in
 the whole plan: real deltas with a quality check, on hardware you paid for, against predictions you
 committed first. Most posts on this topic reproduce vendor claims.

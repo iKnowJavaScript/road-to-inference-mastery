@@ -438,7 +438,7 @@ with a control that sends the same prompt.
 | + chunked prefill (2,048) | long baseline | 182 ms (p95 830) | 52 | 1,534 | +1% | lossless |
 
 - **TTFT is noise at this scale.** An identical baseline rerun gave 66 ms vs 99 ms (−34%), while
-  throughput moved 1% and ITL 0%. None of the TTFT p50 deltas above are real; throughput and ITL are.
+  throughput moved 3% and ITL 0%. None of the TTFT p50 deltas above are real; throughput and ITL are.
 - Predicted FP8 gain (book says 30–50%): **+40%** · measured: **+42% total, +43% per user, ITL −31%**
 - Prefix cache hit rate, finally: **0%** · TTFT improvement: **none**. vLLM 0.35 caches in
   **64-token blocks** (397,312 tokens ÷ 6,208 blocks) and the prompt is 36 tokens, so there is never
@@ -459,5 +459,5 @@ with a control that sends the same prompt.
   primes, Fibonacci and Ouagadougou identical; sheep, French and the one-sentence answer reworded
   but correct; an invented JSON continuation differs; 847 × 263 still thinking at 2,000 tokens in
   both, though both had reached 222,761. A floor, not an eval.
-- GPU hours: ____ · spend: $____ · **best $/M achieved: $0.209** (n-gram on code) · $0.223 (FP8,
+- GPU hours: 0.72 · spend: $3.19 ($3.18 GPU + $0.01 disk, from billing) · **best $/M achieved: $0.209** (n-gram on code) · $0.223 (FP8,
   general) · baseline $0.316, at $4.40/hr
