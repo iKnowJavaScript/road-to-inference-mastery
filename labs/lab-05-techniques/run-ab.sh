@@ -51,25 +51,25 @@ BENCH_COMMON='--extra-body {"chat_template_kwargs":{"enable_thinking":false}}'
 #   kv_wall has no control: it is read from the server metrics, not from deltas.
 declare -A CONFIGS=(
   # the control: prefix caching explicitly OFF so the comparison is honest
-  [baseline]="--no-enable-prefix-caching|"
+  [baseline]="--disable-prefix-caching|"
   # 5.1 — the only lossy technique. Book predicts 30-50%, not 2x.
-  [fp8]="--quantization fp8 --no-enable-prefix-caching|"
+  [fp8]="--quantization fp8 --disable-prefix-caching|"
   # 5.3.1 — the Ch 4 debt. Same prompt every request, so expect a high hit rate.
   [prefix_cache]="--enable-prefix-caching|"
   # control for ngram_code: same code prompt, no speculation
-  [code_baseline]="--no-enable-prefix-caching|--prompt-file prompts/code.txt"
+  [code_baseline]="--disable-prefix-caching|--prompt-file prompts/code.txt"
   # 5.2.4 — n-gram needs output to resemble input, so this gets a CODE prompt.
-  [ngram_code]="--no-enable-prefix-caching --speculative-config {\"method\":\"ngram\",\"num_speculative_tokens\":5,\"prompt_lookup_max\":4}|--prompt-file prompts/code.txt"
+  [ngram_code]="--disable-prefix-caching --speculative-config {\"method\":\"ngram\",\"num_speculative_tokens\":5,\"prompt_lookup_max\":4}|--prompt-file prompts/code.txt"
   # the same speculation on generic prose, to prove the domain dependence
-  [ngram_prose]="--no-enable-prefix-caching --speculative-config {\"method\":\"ngram\",\"num_speculative_tokens\":5,\"prompt_lookup_max\":4}|"
+  [ngram_prose]="--disable-prefix-caching --speculative-config {\"method\":\"ngram\",\"num_speculative_tokens\":5,\"prompt_lookup_max\":4}|"
   # control for chunked_prefill: long prompt, vLLM's default chunk budget (bigger than the prompt)
-  [long_baseline]="--no-enable-prefix-caching|--prompt-file prompts/long.txt"
+  [long_baseline]="--disable-prefix-caching|--prompt-file prompts/long.txt"
   # 5.3.4 — vLLM V1 always chunks; the knob is the chunk size. 2048 splits each ~2,900-token
   # prompt across two steps, so decode for everyone else keeps moving in between.
-  [chunked_prefill]="--no-enable-prefix-caching --max-num-batched-tokens 2048|--prompt-file prompts/long.txt"
+  [chunked_prefill]="--disable-prefix-caching --max-num-batched-tokens 2048|--prompt-file prompts/long.txt"
   # the KV wall you never hit in Lab 04: raise the cap, make requests long, AND send enough of
   # them. ~113 sequences of ~3,500 tokens fit; 128 users pushes past that.
-  [kv_wall]="--max-num-seqs 256 --no-enable-prefix-caching|--prompt-file prompts/long.txt --max-tokens 600 -c 128"
+  [kv_wall]="--max-num-seqs 256 --disable-prefix-caching|--prompt-file prompts/long.txt --max-tokens 600 -c 128"
 )
 
 ORDER=(baseline fp8 prefix_cache ngram_prose code_baseline ngram_code long_baseline chunked_prefill kv_wall)

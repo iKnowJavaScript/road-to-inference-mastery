@@ -101,6 +101,11 @@ N=200 CONC=64 ./run-ab.sh prefix_cache    # override the load
 node compare.mjs lab05- --base baseline   # re-tabulate any time, $0
 ```
 
+Everything raw (server logs, metrics dumps, watcher samples, the run transcript, quality outputs)
+lands in `logs/`, which is gitignored. Results that get committed are the JSONs in `benchmarks/`.
+`compare.mjs` reads `logs/<config>.metrics.txt` when it's there, to correct token counts from the
+server's own counter.
+
 ---
 
 ## The quality check — mandatory, and it's the point
@@ -109,12 +114,13 @@ FP8 is the only lossy technique in the chapter. **A speed number without a quali
 result.** Two runs, two files, one `diff`:
 
 ```bash
-# with the bf16 server up
-node quality-check.mjs --base-url http://127.0.0.1:8000/v1 --model Qwen/Qwen3-8B --out q-bf16.txt
+# with the bf16 server up. --max-tokens 2000: Qwen3 thinks first, and at 200 every answer is cut off
+mkdir -p logs/quality
+node quality-check.mjs --base-url http://127.0.0.1:8000/v1 --model Qwen/Qwen3-8B --max-tokens 2000 --out logs/quality/quality-bf16.txt
 # restart with --quantization fp8, then
-node quality-check.mjs --base-url http://127.0.0.1:8000/v1 --model Qwen/Qwen3-8B --out q-fp8.txt
+node quality-check.mjs --base-url http://127.0.0.1:8000/v1 --model Qwen/Qwen3-8B --max-tokens 2000 --out logs/quality/quality-fp8.txt
 
-diff q-bf16.txt q-fp8.txt && echo "IDENTICAL"
+diff logs/quality/quality-bf16.txt logs/quality/quality-fp8.txt && echo "IDENTICAL"
 ```
 
 Eight prompts at temperature 0, chosen to hit the failure modes quantization is known for:
@@ -137,18 +143,21 @@ curl -s 127.0.0.1:8000/metrics | grep prefix      # 1. metric names (you fixed _
 grep -i 'prefix\|cache' logs/prefix_cache.log     # 2. is it actually enabled?
 ```
 
-Third possibility: vLLM caches in **16-token blocks**, so a short prompt yields few complete blocks
-and a real-but-small hit rate. Not zero, though. Expect near-100% with an identical prompt.
+Third possibility: the prompt is shorter than one cache block. **This was the answer.** vLLM 0.35
+on this H100 caches in **64-token blocks** (397,312 tokens ÷ 6,208 blocks in the startup log), and
+the default prompt is 36 tokens, so there is never a full block to reuse: 0 hits in Lab 05 as in
+Lab 04. To measure caching, give requests a shared prefix well over 64 tokens.
 
 **The KV wall.** Lab 04 read peak KV at **4.1%** because paged KV allocates only the tokens actually
-used, and your requests were ~250 tokens. The `kv_wall` config fixes both: `--max-num-seqs 256` and
-a **3,161-token** prompt (`prompts/long.txt`, sized to leave room for 600 output tokens inside
-`--max-model-len 4096`).
+used, and your requests were ~250 tokens. The `kv_wall` config raises `--max-num-seqs` to 256 and uses
+the long prompt (`prompts/long.txt`) with up to 600 output tokens, at **128 users**, recording
+`watch-metrics.mjs` alongside. Look for **`waiting` climbing while `running` plateaus**, and for
+`vllm:num_preemptions_total` above 0.
 
-`run-ab.sh` runs it at **128 users** and records `watch-metrics.mjs` alongside it. Look for
-**`waiting` climbing while `running` plateaus.** At ~3,761 tokens per finished sequence,
-397,312 ÷ 3,761 ≈ 105 fit. Lab 03 predicted ~97–105 sequences. vLLM told you 397,312 cached tokens ÷ 4,096 ≈ 97.
-Now find out whether the scheduler agrees.
+**Lab 05 did not hit the wall.** The prompt is **2,410 tokens** with the chat template (from
+`vllm:prompt_tokens_total`), and with thinking off the answers stopped at ~172 tokens, not 600. At
+~2,580 tokens per sequence, 392,192 ÷ 2,580 ≈ 152 fit, so all 128 ran: KV peaked at 83.6% with 0
+preemptions. To really hit it: more users (`-c 192`) or answers that don't stop early.
 
 ## Also owed, and nearly free
 
@@ -171,7 +180,9 @@ distinction with a number on it. Costs one extra bench run.
 ## Tear down
 
 ```bash
-scp -r benchmarks/lab05-*.json logs/ q-*.txt  you@laptop:...   # FIRST
+# FIRST, from your laptop, in the repo root
+scp 'vllm_v1:/root/rim/benchmarks/lab01-lab05-*' benchmarks/
+scp -r vllm_v1:/root/rim/labs/lab-05-techniques/logs labs/lab-05-techniques/
 ```
 
 Then **terminate** the pod, not stop. Log the hours in `benchmarks/spend.csv` with a note on what

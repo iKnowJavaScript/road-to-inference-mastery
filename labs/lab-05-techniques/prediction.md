@@ -69,16 +69,21 @@ tokens of KV cache, so 397,312 ÷ 3,761 ≈ **105 sequences** fit.
 
 ## Afterwards
 
+Measured 23 Dec 2026 on vLLM 0.35.0. Token counts corrected from the server's counter (chunks ≠ tokens).
+TTFT deltas are inside run-to-run noise (an identical baseline rerun moved TTFT p50 by −34%).
+
 | | Predicted | Measured | Off by | Why |
 |---|---|---|---|---|
-| fp8 total TPS change | +40% | | | |
-| prefix_cache TTFT change | −5% | | | |
-| prefix_cache perceived TPS change | 0% | | | |
-| ngram_code perceived TPS change | +30% | | | |
-| ngram_prose perceived TPS change | −5% | | | |
-| chunked_prefill TTFT change | +20% | | | |
-| prefix hit rate | 85% | | | |
-| kv_wall `running` plateau | 105 | | | |
-| kv_wall peak KV | ~98% | | | |
-| kv_wall peak `waiting` | ~23 | | | |
-| $/M tokens, best config | $0.24 (fp8) | | | |
+| fp8 total TPS change | +40% | +42% | ✓ | half the weight bytes per step; inside the book's 30–50% |
+| fp8 perceived TPS change | +30% | +43% | +13 pts | decode is memory-bound, so per-user speed scales with bytes read |
+| fp8 TTFT change | −20% | −19% | ✓ (but noise) | baseline rerun moved −34% on its own |
+| prefix_cache TTFT change | −5% | −20% | noise | 0 cache hits, so this can't be caching |
+| prefix_cache perceived TPS change | 0% | 0% | ✓ | caching skips prefill, not decode |
+| ngram_code perceived TPS change | +30% | +61% | +31 pts | 20.7% of 5-token drafts accepted ≈ 2 tokens per step |
+| ngram_prose perceived TPS change | −5% | −14% | 3× worse | 0.1% accepted; every step pays to verify 5 rejected tokens |
+| chunked_prefill TTFT change | +20% | p50 +9%, p95 −27% | half | it helps the tail, as the book says |
+| prefix hit rate | 85% | 0% | wrong | 64-token cache blocks; the prompt is 36 tokens |
+| kv_wall `running` plateau | 105 | 128 | +22% | sequences were ~2,580 tokens, not 3,761, so all 128 fit |
+| kv_wall peak KV | ~98% | 83.6% | wall not hit | prompts 2,410 tokens, answers stopped at ~172 of 600 |
+| kv_wall peak `waiting` | ~23 | 113 | 5× | the burst of 128 prompts queueing for prefill, not KV pressure (0 preemptions) |
+| $/M tokens, best config | $0.24 (fp8) | $0.209 (ngram_code) · $0.223 (fp8) | ✓ | |

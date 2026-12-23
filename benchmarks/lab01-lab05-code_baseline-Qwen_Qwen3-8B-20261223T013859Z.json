@@ -1,0 +1,67 @@
+{
+  "lab": "01-latency-truth",
+  "runner": "node",
+  "timestamp_utc": "20261223T013859Z",
+  "endpoint": "http://127.0.0.1:8000/v1",
+  "model": "Qwen/Qwen3-8B",
+  "config": {
+    "requests_per_level": 400,
+    "max_tokens": 200,
+    "temperature": 0.7,
+    "prompt": "Here is a Python module. Add type hints to every function and return the complete file unchanged otherwise.\n\n```python\ndef load_config(path):\n    with open(path) as fh:\n        return json.load(fh)\n\ndef merge_config(base, override):\n    out = dict(base)\n    for key, value in override.items():\n        if isinstance(value, dict) and isinstance(out.get(key), dict):\n            out[key] = merge_config(out[key], value)\n        else:\n            out[key] = value\n    return out\n\ndef validate_config(cfg):\n    required = (\"model\", \"port\", \"max_tokens\")\n    missing = [key for key in required if key not in cfg]\n    if missing:\n        raise ValueError(\"missing keys: \" + \", \".join(missing))\n    return True\n\ndef config_summary(cfg):\n    lines = []\n    for key in sorted(cfg):\n        lines.append(key + \"=\" + str(cfg[key]))\n    return \"\\n\".join(lines)\n```\n"
+  },
+  "results": [
+    {
+      "concurrency": 32,
+      "requests": 400,
+      "succeeded": 400,
+      "failed": 0,
+      "errors": [],
+      "wall_seconds": 22.61,
+      "output_tokens": 79880,
+      "ttft_ms": {
+        "n": 400,
+        "mean": 180.5,
+        "p50": 188.48,
+        "p90": 222.73,
+        "p95": 276.33,
+        "p99": 279.99,
+        "min": 61.03,
+        "max": 281.97
+      },
+      "total_response_ms": {
+        "n": 400,
+        "mean": 1745.13,
+        "p50": 1749.99,
+        "p90": 1761.71,
+        "p95": 1823.42,
+        "p99": 1839.61,
+        "min": 1554.67,
+        "max": 1845.2
+      },
+      "itl_ms": {
+        "n": 79480,
+        "mean": 7.87,
+        "p50": 7.63,
+        "p90": 8.26,
+        "p95": 9.62,
+        "p99": 14.72,
+        "min": 0.01,
+        "max": 120.54
+      },
+      "perceived_tps": {
+        "n": 400,
+        "mean": 127.07,
+        "p50": 127.87,
+        "p10": 122.32,
+        "p5": 121.86,
+        "p1": 120.95,
+        "min": 120.1,
+        "max": 136.99
+      },
+      "total_tps": 3532.4,
+      "requests_per_second": 17.69,
+      "ttft_mean_over_p50": 0.96
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "lab": "01-latency-truth",
+  "runner": "node",
+  "timestamp_utc": "20261223T013746Z",
+  "endpoint": "http://127.0.0.1:8000/v1",
+  "model": "Qwen/Qwen3-8B",
+  "config": {
+    "requests_per_level": 400,
+    "max_tokens": 200,
+    "temperature": 0.7,
+    "prompt": "Explain the difference between prefill and decode in LLM inference, and why they have different hardware bottlenecks."
+  },
+  "results": [
+    {
+      "concurrency": 32,
+      "requests": 400,
+      "succeeded": 400,
+      "failed": 0,
+      "errors": [],
+      "wall_seconds": 23.12,
+      "output_tokens": 78699,
+      "ttft_ms": {
+        "n": 400,
+        "mean": 66.73,
+        "p50": 59,
+        "p90": 107.39,
+        "p95": 147.56,
+        "p99": 151.89,
+        "min": 21.79,
+        "max": 154.09
+      },
+      "total_response_ms": {
+        "n": 400,
+        "mean": 1785.92,
+        "p50": 1788.41,
+        "p90": 1838.67,
+        "p95": 1883.69,
+        "p99": 1901.33,
+        "min": 1525.5,
+        "max": 1903.86
+      },
+      "itl_ms": {
+        "n": 78299,
+        "mean": 8.78,
+        "p50": 8.7,
+        "p90": 9.54,
+        "p95": 11.8,
+        "p99": 16.79,
+        "min": 0,
+        "max": 44.42
+      },
+      "perceived_tps": {
+        "n": 400,
+        "mean": 113.94,
+        "p50": 113.46,
+        "p10": 112,
+        "p5": 111.55,
+        "p1": 110.22,
+        "min": 109.01,
+        "max": 130.81
+      },
+      "total_tps": 3403.32,
+      "requests_per_second": 17.3,
+      "ttft_mean_over_p50": 1.13
+    }
+  ]
+}

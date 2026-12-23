@@ -85,10 +85,10 @@ here — you're the only contributor). If you already knew and don't mind, ignor
 
 ## Still open
 
-- [ ] Fill in `labs/lab-05-techniques/prediction.md` and commit it
+- [x] Fill in `labs/lab-05-techniques/prediction.md` and commit it
 - [ ] The `TODO` in `bench.mjs` — percentage-under-target TTFT
 - [ ] The network tax: bench from the pod vs from Lagos (one extra run, nearly free)
-- [ ] `.DS_Store` is untracked and not ignored — one line in `.gitignore`
+- [x] `.DS_Store` is untracked and not ignored — one line in `.gitignore`
 
 ---
 

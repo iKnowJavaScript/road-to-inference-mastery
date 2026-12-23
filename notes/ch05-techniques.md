@@ -422,19 +422,42 @@ performance variable.)
 
 ## Your measurement
 
-Lab 05, against the Lab 04 baseline above:
+Lab 05, 23 Dec 2026 · vLLM 0.35.0 · 1× H100 SXM 80GB · 32 users · 200 output tokens · thinking off.
+Token counts corrected from the server's own counter (see the n-gram line). Each technique is compared
+with a control that sends the same prompt.
 
-| Technique | TTFT p50 | tok/s/user | total tok/s | Δ vs baseline | quality |
-|---|---|---|---|---|---|
-| baseline (bf16) | 132 ms | 136 | 3,627 | — | — |
-| + FP8 | | | | | ____ |
-| + prefix caching | | | | | lossless |
-| + n-gram (code prompt) | | | | | lossless |
-| + chunked prefill | | | | | lossless |
+| Technique | Control | TTFT p50 | tok/s/user | total tok/s | Δ total | quality |
+|---|---|---|---|---|---|---|
+| baseline (bf16) | — | 99 ms | 134 | 3,867 | — | — |
+| + FP8 | baseline | 80 ms | 190 | 5,479 | **+42%** | 3/8 identical, 4/8 reworded but correct, 1/8 cut off in both |
+| + prefix caching | baseline | 80 ms | 134 | 3,945 | +2% | lossless |
+| + n-gram (prose) | baseline | 59 ms | 115 | 3,460 | **−11%** | lossless |
+| code baseline | — | 189 ms | 128 | 3,538 | — | — |
+| + n-gram (code) | code baseline | 105 ms | 206 | 5,836 | **+65%** | lossless |
+| long-prompt baseline | — | 167 ms (p95 1,132) | 51 | 1,519 | — | — |
+| + chunked prefill (2,048) | long baseline | 182 ms (p95 830) | 52 | 1,534 | +1% | lossless |
 
-- Predicted FP8 gain (book says 30–50%): ____ % · measured: ____ %
-- Prefix cache hit rate, finally: ____ % · TTFT improvement: ____ %
-- N-gram acceptance on **code**: ____ % · on **generic** prose: ____ %
-- KV wall: `--max-num-seqs 256` + ~3,500-token requests → peak KV ____ %, `running` plateaued at ____
-- Quality: FP8 vs bf16 at temperature 0 — outputs identical? ____
-- GPU hours: ____ · spend: $____ · **best $/M achieved: $____**
+- **TTFT is noise at this scale.** An identical baseline rerun gave 66 ms vs 99 ms (−34%), while
+  throughput moved 1% and ITL 0%. None of the TTFT p50 deltas above are real; throughput and ITL are.
+- Predicted FP8 gain (book says 30–50%): **+40%** · measured: **+42% total, +43% per user, ITL −31%**
+- Prefix cache hit rate, finally: **0%** · TTFT improvement: **none**. vLLM 0.35 caches in
+  **64-token blocks** (397,312 tokens ÷ 6,208 blocks) and the prompt is 36 tokens, so there is never
+  a full block to reuse. This is also why Lab 04 read 0.0%. A real test needs a shared prefix well
+  over 64 tokens.
+- N-gram acceptance on **code**: **20.7%** (40,989 of 197,745 drafted) · on **generic** prose: **0.1%**
+  (482 of 395,680). On prose every step still drafts and verifies ~5 tokens and throws them away,
+  which costs 14% per user.
+- **Chunks are not tokens.** bench.mjs counted streamed chunks; with speculation each chunk carries
+  every accepted token, so the raw run read n-gram on code as −18%. The server counted 80,000 tokens
+  against bench's 39,725 (×2.01). Fixed in bench.mjs (`stream_options.include_usage`).
+- Chunked prefill: TTFT p95 **−27%**, p50 +9%, throughput +1%. It helps the tail, not the median.
+- KV wall: 128 users with long prompts → peak KV **83.6%**, `running` reached **128**, waiting
+  peaked at 113, **0 preemptions**. The wall was not hit: prompts were 2,410 tokens (not ~3,160) and
+  answers stopped at ~172 tokens (not 600), so ~2,580 tokens per sequence and ~152 would fit. The
+  waiting queue and the 6.9 s TTFT p95 were the burst of 128 prompts queueing for prefill.
+- Quality: FP8 vs bf16 at temperature 0, outputs identical? **No, but equivalent** on 8 prompts:
+  primes, Fibonacci and Ouagadougou identical; sheep, French and the one-sentence answer reworded
+  but correct; an invented JSON continuation differs; 847 × 263 still thinking at 2,000 tokens in
+  both, though both had reached 222,761. A floor, not an eval.
+- GPU hours: ____ · spend: $____ · **best $/M achieved: $0.209** (n-gram on code) · $0.223 (FP8,
+  general) · baseline $0.316, at $4.40/hr

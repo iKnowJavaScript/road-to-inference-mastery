@@ -94,7 +94,10 @@ class RequestResult {
     this.ttft = null;        // ms from start to first content token
     this.end = null;
     this.tokenTimes = [];    // absolute timestamp per streamed chunk
-    this.nTokens = 0;
+    this.nChunks = 0;        // streamed chunks that carried text
+    this.usageTokens = null; // the server's own count, from the final usage chunk
+    this.sawHidden = false;  // hidden reasoning was streamed but not counted
+    this.nTokens = 0;        // tokens generated: usageTokens when trustworthy, else nChunks
     this.error = null;
   }
 
@@ -120,11 +123,23 @@ class RequestResult {
     return ((this.nTokens - 1) / d) * 1000;
   }
 
-  /** Gaps between successive token arrivals, in ms. */
+  /**
+   * Gaps between successive tokens, in ms.
+   *
+   * Normally one streamed chunk = one token. With speculative decoding the
+   * server sends every accepted token of a step in ONE chunk, so counting
+   * chunks undercounts tokens and inflates ITL (Lab 05 measured ~2 tokens per
+   * chunk with n-gram on code). When the server's usage count says chunks
+   * carried several tokens, each gap is divided by the average tokens per gap.
+   */
   get itls() {
+    const perGap =
+      this.nChunks > 1 && this.nTokens > this.nChunks
+        ? (this.nTokens - 1) / (this.nChunks - 1)
+        : 1;
     const out = [];
     for (let i = 1; i < this.tokenTimes.length; i++)
-      out.push(this.tokenTimes[i] - this.tokenTimes[i - 1]);
+      out.push((this.tokenTimes[i] - this.tokenTimes[i - 1]) / perGap);
     return out;
   }
 }
@@ -189,17 +204,26 @@ async function oneRequest(url, headers, payload, timeoutSec, countReasoning = fa
         } catch {
           continue;
         }
-        const piece = extractPiece(parsed?.choices?.[0]?.delta, countReasoning);
+        // the final chunk (stream_options.include_usage) carries the real token count
+        if (parsed?.usage?.completion_tokens != null) r.usageTokens = parsed.usage.completion_tokens;
+
+        const delta = parsed?.choices?.[0]?.delta;
+        if (!countReasoning && delta && (delta.reasoning || delta.reasoning_content || delta.reasoning_details?.length))
+          r.sawHidden = true;
+        const piece = extractPiece(delta, countReasoning);
         if (!piece) continue;
 
         const now = performance.now();         // <-- the stopwatch read
         if (r.ttft === null) r.ttft = now - r.start;
         r.tokenTimes.push(now);
-        r.nTokens++;
+        r.nChunks++;
       }
     }
 
     r.end = performance.now();
+    // Trust the server's count unless it includes hidden thinking we chose not to count.
+    r.nTokens =
+      r.usageTokens != null && !r.sawHidden && r.usageTokens >= r.nChunks ? r.usageTokens : r.nChunks;
     r.ok = r.nTokens > 0;
     if (!r.ok && r.error === null) r.error = "stream produced no content tokens";
   } catch (err) {
@@ -229,6 +253,9 @@ async function runLoad(opts, concurrency) {
     max_tokens: opts["max-tokens"],
     temperature: opts.temperature,
     stream: true,
+    // Ask for the server's own token count in the final chunk. Chunks are not
+    // tokens: speculative decoding streams several tokens per chunk.
+    stream_options: { include_usage: true },
     // Ask the provider not to think. Only honoured by providers that allow it —
     // some models reason unconditionally.
     ...(opts.reasoning === "off" ? { reasoning: { effort: "none", exclude: true } } : {}),
@@ -297,6 +324,7 @@ function analyze(results, wall, concurrency) {
   const ptps = ok.map((r) => r.perceivedTps);
   const itls = ok.flatMap((r) => r.itls);
   const outTokens = ok.reduce((a, r) => a + r.nTokens, 0);
+  const outChunks = ok.reduce((a, r) => a + r.nChunks, 0);
 
   const ttftStats = summarize(ttfts);
   const skew =
@@ -310,6 +338,8 @@ function analyze(results, wall, concurrency) {
     errors: [...new Set(failed.map((r) => r.error).filter(Boolean))].slice(0, 5),
     wall_seconds: round2(wall),
     output_tokens: outTokens,
+    output_chunks: outChunks,
+    tokens_per_chunk: outChunks > 0 ? round2(outTokens / outChunks) : null,
     ttft_ms: ttftStats,
     total_response_ms: summarize(totals),
     itl_ms: summarize(itls),

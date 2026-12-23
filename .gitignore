@@ -9,3 +9,7 @@ models/
 
 # build-in-public drafts stay local
 writing/
+
+# raw run logs (server logs, metrics dumps, transcripts) stay local; results live in benchmarks/
+labs/*/logs/
+.DS_Store
